@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>過去の僕に勝てますか？ - 早押しクイズ出題システム</title>
+<title>過去の僕に勝てますか？ - 単体版（音声同期なし・JSON読込）</title>
 <style>
   body {
     font-family: 'Hiragino Kaku Gothic ProN', 'Meiryo', sans-serif;
@@ -239,7 +239,7 @@
     color: #c5c6c7;
     flex-shrink: 0;
   }
-  button {
+  button, .nav-link {
     background: #45a29e;
     color: #0b0c10;
     border: none;
@@ -249,50 +249,25 @@
     cursor: pointer;
     margin-left: 4px;
     font-size: 13px;
+    text-decoration: none;
+    display: inline-block;
   }
-  button:hover { background: #66fcf1; }
+  button:hover, .nav-link:hover { background: #66fcf1; }
   button.maru-btn { background: #2ecc71; color: #0b0c10; }
   button.batsu-btn { background: #3498db; color: #fff; }
   button.mic-btn { background: #e67e22; color: #fff; }
   button.mic-btn.active { background: #ff4757; color: #fff; }
-  button.secondary-btn { background: #313244; color: #cdd6f4; border: 1px solid #45a29e; }
+  .nav-link.secondary {
+    background: #313244;
+    color: #cdd6f4;
+    border: 1px solid #45a29e;
+  }
+  .nav-link.secondary:hover { background: #45475a; }
 
-  /* 問題管理モーダル */
-  .modal-overlay {
+  .setup-overlay {
     position: fixed; inset: 0; background: rgba(11, 12, 16, 0.96);
     display: flex; flex-direction: column; justify-content: center; align-items: center; z-index: 150;
-    padding: 20px;
-  }
-  .modal-card {
-    background: #1f2833;
-    border: 2px solid #45a29e;
-    border-radius: 14px;
-    padding: 24px;
-    width: 100%;
-    max-width: 820px;
-    max-height: 88vh;
-    overflow-y: auto;
-  }
-  .modal-card h2 { color: #66fcf1; margin-top: 0; }
-  .form-row { margin-bottom: 12px; }
-  .form-row label { display: block; font-size: 13px; color: #c5c6c7; margin-bottom: 4px; font-weight: bold; }
-  .form-row input, .form-row textarea {
-    width: 100%; padding: 9px; border-radius: 6px; border: 1px solid #45a29e;
-    background: #0b0c10; color: #fff; font-size: 15px; box-sizing: border-box;
-  }
-  .char-picker {
-    display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px;
-    background: #0b0c10; padding: 10px; border-radius: 8px;
-  }
-  .pick-char {
-    padding: 5px 8px; background: #1f2833; border: 1px solid #45475a;
-    border-radius: 4px; cursor: pointer; font-size: 16px; font-weight: bold;
-  }
-  .pick-char.selected { background: #ff4757; color: #fff; border-color: #ff6b81; }
-  .q-list { list-style: none; padding: 0; margin-top: 14px; }
-  .q-list li {
-    background: #0b0c10; padding: 10px 14px; border-radius: 6px; margin-bottom: 8px;
-    display: flex; justify-content: space-between; align-items: center; gap: 10px;
+    gap: 16px;
   }
 </style>
 </head>
@@ -300,45 +275,15 @@
 
 <div id="judgeOverlay" class="judge-overlay"></div>
 
-<!-- 問題設定・セットアップ画面 -->
-<div class="modal-overlay" id="setupModal">
-  <div class="modal-card">
-    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
-      <h2 style="margin:0;">⚡ 過去の僕に勝てますか？ 問題リスト設定</h2>
-      <div>
-        <button class="secondary-btn" onclick="exportQuestionsJSON()">💾 JSON保存</button>
-        <label style="background:#313244; color:#cdd6f4; border:1px solid #45a29e; padding:8px 12px; border-radius:5px; font-size:13px; font-weight:bold; cursor:pointer; margin-left:4px;">
-          📂 JSON読込
-          <input type="file" accept=".json" onchange="importQuestionsJSON(event)" style="display:none;">
-        </label>
-      </div>
-    </div>
-
-    <div class="form-row">
-      <label>問題文（入力すると下の文字ボタンから「僕の押しポイント」をクリックで選べます）</label>
-      <textarea id="inputQuestion" rows="2" placeholder="例：日本で一番高い山は富士山ですが、二番目に高い山は何でしょう？" oninput="updateCharPicker()"></textarea>
-      <div class="char-picker" id="charPicker"></div>
-    </div>
-
-    <div style="display:grid; grid-template-columns: 1fr 180px; gap:12px;">
-      <div class="form-row">
-        <label>正解</label>
-        <input type="text" id="inputAnswer" placeholder="例：北岳">
-      </div>
-      <div class="form-row">
-        <label>僕の押しポイント（文字目）</label>
-        <input type="number" id="inputPushCount" min="1" value="1" oninput="syncPickerFromNumber()">
-      </div>
-    </div>
-
-    <div style="margin-bottom: 16px;">
-      <button onclick="addQuestion()">＋ 問題リストに追加</button>
-      <button class="maru-btn" style="float:right; font-size:15px; padding:10px 22px;" onclick="startStage()">🎤 このリストでステージ開始！</button>
-    </div>
-
-    <hr style="border-color:#313244;">
-    <div style="font-size:14px; font-weight:bold; color:#66fcf1;">登録済みの問題（<span id="modalQCount">0</span>問）</div>
-    <ul class="q-list" id="modalQList"></ul>
+<!-- エディタで作ったJSONを読み込むだけのシンプル起動画面 -->
+<div class="setup-overlay" id="setupOverlay">
+  <div class="theme-title" style="font-size: 20px; padding: 6px 20px;">STAGE QUIZ CHALLENGE（単体版・音声同期なし）</div>
+  <h1 style="color:#66fcf1; font-size: 40px; margin: 0;">⚡ 過去の僕に勝てますか？</h1>
+  <p style="color:#c5c6c7; font-size: 17px;">同期エディタで作成した <code>quiz_stage_data.json</code> を読み込んでください（音声なしで自動文字送りします）。</p>
+  <input type="file" id="jsonInput" accept=".json" style="font-size: 18px; padding: 12px; background: #1f2833; border-radius: 8px; border: 1px solid #45a29e;">
+  <div style="margin-top: 12px; display: flex; gap: 10px;">
+    <a href="./editor.html" class="nav-link secondary">🎙️ 同期エディタを開く</a>
+    <a href="./" class="nav-link secondary">🔊 音声同期あり版（index）へ</a>
   </div>
 </div>
 
@@ -371,7 +316,7 @@
     </div>
 
     <div id="statusBadge" class="status-badge">待機中（Enterで開始）</div>
-    <button class="secondary-btn" onclick="openSetupModal()">⚙ 問題編集</button>
+    <button class="nav-link secondary" style="margin:0;" onclick="document.getElementById('setupOverlay').style.display='flex'">📂 JSON変更</button>
   </div>
 </header>
 
@@ -406,37 +351,25 @@
 </footer>
 
 <script>
-// サンプル初期問題（ブラウザ保存データがあればそちらを優先）
-const DEFAULT_QUESTIONS = [
-  {
-    text: "日本で一番高い山は富士山ですが、二番目に高い山は何でしょう？",
-    answer: "北岳",
-    pushCharCount: 18
-  }
-];
-
 let questions = [];
 let currentIndex = 0;
 
 // 'IDLE' | 'PLAYING' | 'STOPPED' | 'FINISHED'
 let state = 'IDLE';
 let revealedCount = 0;
-let everyonePushCount = null; // 今回みんながストップした文字数
+let everyonePushCount = null;
 let isResultRevealed = false;
 let textTimer = null;
 
-// 効果音（seフォルダにあれば優先使用、なければWeb Audio API合成音）
 const maruSeFile = new Audio('./se/maru.mp3');
 const batsuSeFile = new Audio('./se/batsu.mp3');
 const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
 
-// 出力中のゲーム音・効果音レベルを追跡するアナライザー（自分の音をマイクで拾って誤反応するのを防ぐ）
 const gameOutputAnalyser = audioCtx.createAnalyser();
 gameOutputAnalyser.fftSize = 256;
 const gameOutputData = new Uint8Array(gameOutputAnalyser.frequencyBinCount);
 gameOutputAnalyser.connect(audioCtx.destination);
 
-// 音声出力の現在エネルギー（0〜100）を返す
 function getInternalAudioLevel() {
   gameOutputAnalyser.getByteFrequencyData(gameOutputData);
   let sum = 0;
@@ -447,15 +380,39 @@ function getInternalAudioLevel() {
 }
 
 // ==========================================
-// 声による早押しストップ（音響キャンセル＆声帯域フィルタ）
+// エディタのJSON読込（audioBase64等は無視して問題文・答え・押しポイントのみ利用）
+// ==========================================
+document.getElementById('jsonInput').addEventListener('change', (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const parsed = JSON.parse(reader.result);
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        questions = parsed;
+        document.getElementById('setupOverlay').style.display = 'none';
+        loadQuestion(0);
+      } else {
+        alert("問題データが空です。");
+      }
+    } catch {
+      alert("JSONファイルの読み込みに失敗しました。");
+    }
+  };
+  reader.readAsText(file);
+});
+
+// ==========================================
+// 声による早押しストップ（ゲーム音・環境音キャンセリング）
 // ==========================================
 let micStream = null;
 let micSource = null;
 let micAnalyser = null;
 let micRafId = null;
 let isMicEnabled = false;
-let ambientNoiseFloor = 8; // 環境音・ゲーム音のベースライン自動学習値
-let voiceHoldFrames = 0;   // 一瞬のノイズ（パチッという音等）を弾くための連続フレームカウント
+let ambientNoiseFloor = 8;
+let voiceHoldFrames = 0;
 
 async function toggleVoiceMic() {
   const btn = document.getElementById('micToggleBtn');
@@ -474,7 +431,6 @@ async function toggleVoiceMic() {
 
   try {
     if (audioCtx.state === 'suspended') await audioCtx.resume();
-    // ブラウザ標準のエコーキャンセル・ノイズ抑制を有効化してスピーカー音を強力に除去
     micStream = await navigator.mediaDevices.getUserMedia({
       audio: {
         echoCancellation: true,
@@ -484,8 +440,6 @@ async function toggleVoiceMic() {
     });
 
     micSource = audioCtx.createMediaStreamSource(micStream);
-
-    // 人間の声の基本〜フォルマント帯域（300Hz〜3200Hz）のみを通すバンドパスフィルタ
     const voiceFilter = audioCtx.createBiquadFilter();
     voiceFilter.type = 'bandpass';
     voiceFilter.frequency.value = 1100;
@@ -514,44 +468,31 @@ function monitorVoiceLoop() {
   const freqData = new Uint8Array(micAnalyser.frequencyBinCount);
   micAnalyser.getByteFrequencyData(freqData);
 
-  // 声の帯域（約300Hz〜3000Hz）の平均エネルギーを計算
   const sampleRate = audioCtx.sampleRate;
   const binHz = (sampleRate / 2) / freqData.length;
   const lowBin = Math.floor(300 / binHz);
   const highBin = Math.min(freqData.length - 1, Math.ceil(3000 / binHz));
 
   let voiceBandSum = 0;
-  let totalSum = 0;
-  for (let i = 0; i < freqData.length; i++) {
-    totalSum += freqData[i];
-    if (i >= lowBin && i <= highBin) {
-      voiceBandSum += freqData[i];
-    }
+  for (let i = lowBin; i <= highBin; i++) {
+    voiceBandSum += freqData[i];
   }
 
   const rawVoiceLevel = (voiceBandSum / Math.max(1, highBin - lowBin + 1)) / 2.2;
-  const totalLevel = (totalSum / freqData.length) / 2.2;
-
-  // ゲーム自体が効果音を出している最中は、その出力分を差し引く（ゲーム音誤爆防止）
   const internalOut = getInternalAudioLevel();
   const adjustedLevel = Math.max(0, rawVoiceLevel - internalOut * 0.9);
 
-  // 待機中や出題中の定常的な環境音（空調や遠くのBGM波形）をゆっくり追従学習して差し引く
   if (adjustedLevel < ambientNoiseFloor + 12) {
     ambientNoiseFloor = ambientNoiseFloor * 0.96 + adjustedLevel * 0.04;
   }
 
-  // 環境音・ゲーム波形と「違う音（突発的な人の声）」の差分スコア（0〜100）
   const voiceDelta = Math.max(0, Math.min(100, (adjustedLevel - ambientNoiseFloor) * 1.8));
-
-  // メーター更新
   const meterFill = document.getElementById('micMeterFill');
   meterFill.style.width = voiceDelta + "%";
 
   const threshold = parseInt(document.getElementById('voiceThresholdSlider').value, 10);
   meterFill.style.background = voiceDelta >= threshold ? "#ff4757" : "#2ecc71";
 
-  // 出題中（PLAYING）のみ、しきい値を超えた声が2フレーム連続したら早押しストップ！
   if (state === 'PLAYING') {
     if (voiceDelta >= threshold) {
       voiceHoldFrames++;
@@ -575,7 +516,7 @@ function updateThresholdUI() {
 }
 
 // ==========================================
-// 効果音・視覚演出
+// 効果音・演出
 // ==========================================
 function showJudgeMark(symbol, className) {
   const el = document.getElementById('judgeOverlay');
@@ -704,7 +645,7 @@ function escapeHtml(str) {
 
 function renderQuestionText() {
   const q = questions[currentIndex];
-  const chars = Array.from(q.text);
+  const chars = q.chars || Array.from(q.text);
   const box = document.getElementById('questionBox');
 
   if (!isResultRevealed) {
@@ -712,7 +653,6 @@ function renderQuestionText() {
     return;
   }
 
-  // Oを押して答え＆押しポイント同時公開時：問題文の該当箇所に2種類のスラッシュを差し込む
   const myPos = Math.min(chars.length, Math.max(1, q.pushCharCount || 1));
   const evPos = everyonePushCount !== null ? Math.min(chars.length, Math.max(1, everyonePushCount)) : null;
 
@@ -736,7 +676,7 @@ function renderQuestionText() {
 
 function startTextTimer() {
   const q = questions[currentIndex];
-  const chars = Array.from(q.text);
+  const chars = q.chars || Array.from(q.text);
   textTimer = setInterval(() => {
     if (revealedCount < chars.length) {
       revealedCount++;
@@ -753,7 +693,6 @@ function triggerStopByAction() {
   if (state !== 'PLAYING') return;
   clearInterval(textTimer);
   state = 'STOPPED';
-  // ストップした瞬間の文字数を「みんなの押しポイント」として記録
   everyonePushCount = Math.max(1, revealedCount);
   playBuzzerSound();
   document.getElementById('questionBox').classList.add('stopped');
@@ -768,7 +707,6 @@ function handleEnter() {
   } else if (state === 'PLAYING') {
     triggerStopByAction();
   } else if (state === 'STOPPED') {
-    // 誤答後の再開（続きの文字から公開）
     document.getElementById('questionBox').classList.remove('stopped');
     state = 'PLAYING';
     updateStatus('出題中...', '');
@@ -776,18 +714,15 @@ function handleEnter() {
   }
 }
 
-// Oキー：正解音と同時に「正解」「みんなの押しポイント」「私の押しポイント」を同時表示
 function handleJudgeMaru() {
   clearInterval(textTimer);
   const q = questions[currentIndex];
-  const chars = Array.from(q.text);
+  const chars = q.chars || Array.from(q.text);
 
-  // 未ストップのままOが押された場合は、その時点の文字数をみんなの押しポイントにする
   if (everyonePushCount === null) {
     everyonePushCount = Math.max(1, revealedCount);
   }
 
-  // 全文公開状態にしてからスラッシュ位置を描画
   revealedCount = chars.length;
   isResultRevealed = true;
   state = 'FINISHED';
@@ -796,12 +731,10 @@ function handleJudgeMaru() {
   playMaruSoundOnly();
   renderQuestionText();
 
-  // 正解パネル表示
   const ansPanel = document.getElementById('answerPanel');
   ansPanel.textContent = `【正解】 ${q.answer}`;
   ansPanel.style.display = 'block';
 
-  // みんなの押しポイント＆私の押しポイントを同時表示
   const myCount = Math.min(chars.length, Math.max(1, q.pushCharCount || 1));
   const mySnippet = chars.slice(0, myCount).join('');
 
@@ -821,7 +754,8 @@ function handleJudgeMaru() {
 function revealAll() {
   clearInterval(textTimer);
   const q = questions[currentIndex];
-  revealedCount = Array.from(q.text).length;
+  const chars = q.chars || Array.from(q.text);
+  revealedCount = chars.length;
   renderQuestionText();
 }
 
@@ -834,7 +768,7 @@ function prevQuestion() {
 }
 
 window.addEventListener('keydown', (e) => {
-  if (document.getElementById('setupModal').style.display !== 'none') return;
+  if (document.getElementById('setupOverlay').style.display !== 'none') return;
   if (questions.length === 0) return;
 
   if (e.key === 'Enter') {
@@ -852,162 +786,6 @@ window.addEventListener('keydown', (e) => {
     prevQuestion();
   }
 });
-
-// ==========================================
-// 問題リスト作成・保存・JSON入出力
-// ==========================================
-function initQuestions() {
-  const saved = localStorage.getItem('kako_boku_quiz_questions');
-  if (saved) {
-    try {
-      questions = JSON.parse(saved);
-    } catch {
-      questions = [...DEFAULT_QUESTIONS];
-    }
-  } else {
-    questions = [...DEFAULT_QUESTIONS];
-  }
-  renderModalQList();
-}
-
-function saveToLocalStorage() {
-  localStorage.setItem('kako_boku_quiz_questions', JSON.stringify(questions));
-}
-
-function updateCharPicker() {
-  const text = document.getElementById('inputQuestion').value;
-  const picker = document.getElementById('charPicker');
-  const countInput = document.getElementById('inputPushCount');
-  const chars = Array.from(text);
-
-  if (chars.length === 0) {
-    picker.innerHTML = '<span style="color:#7f849c; font-size:12px;">問題文を入力するとここに1文字ずつ並びます</span>';
-    return;
-  }
-
-  countInput.max = chars.length;
-  let selected = parseInt(countInput.value, 10) || 1;
-  if (selected > chars.length) {
-    selected = chars.length;
-    countInput.value = selected;
-  }
-
-  picker.innerHTML = '';
-  chars.forEach((ch, idx) => {
-    const span = document.createElement('span');
-    span.className = 'pick-char' + ((idx + 1) === selected ? ' selected' : '');
-    span.textContent = ch;
-    span.title = `${idx + 1}文字目「${ch}」で押したことにする`;
-    span.onclick = () => {
-      countInput.value = idx + 1;
-      updateCharPicker();
-    };
-    picker.appendChild(span);
-  });
-}
-
-function syncPickerFromNumber() {
-  updateCharPicker();
-}
-
-function addQuestion() {
-  const text = document.getElementById('inputQuestion').value.trim();
-  const answer = document.getElementById('inputAnswer').value.trim();
-  const pushCharCount = parseInt(document.getElementById('inputPushCount').value, 10) || 1;
-
-  if (!text || !answer) {
-    alert("問題文と正解の両方を入力してください。");
-    return;
-  }
-
-  questions.push({
-    text,
-    answer,
-    pushCharCount: Math.min(Array.from(text).length, Math.max(1, pushCharCount))
-  });
-
-  saveToLocalStorage();
-  renderModalQList();
-
-  document.getElementById('inputQuestion').value = "";
-  document.getElementById('inputAnswer').value = "";
-  document.getElementById('inputPushCount').value = 1;
-  updateCharPicker();
-}
-
-function deleteQuestion(idx) {
-  questions.splice(idx, 1);
-  saveToLocalStorage();
-  renderModalQList();
-}
-
-function renderModalQList() {
-  const list = document.getElementById('modalQList');
-  document.getElementById('modalQCount').textContent = questions.length;
-  list.innerHTML = '';
-  questions.forEach((q, idx) => {
-    const chars = Array.from(q.text);
-    const cnt = Math.min(chars.length, Math.max(1, q.pushCharCount || 1));
-    const snippet = chars.slice(0, cnt).join('');
-    const li = document.createElement('li');
-    li.innerHTML = `
-      <div>
-        <strong>Q${idx + 1}.</strong> ${escapeHtml(q.text)} <span style="color:#66fcf1;">(答: ${escapeHtml(q.answer)})</span><br>
-        <small style="color:#ff9ff3;">⚡ 僕の押しポイント: 「${escapeHtml(snippet)}／」 (${cnt}文字目)</small>
-      </div>
-      <button style="background:#ff4757; color:#fff;" onclick="deleteQuestion(${idx})">削除</button>
-    `;
-    list.appendChild(li);
-  });
-}
-
-function openSetupModal() {
-  clearInterval(textTimer);
-  renderModalQList();
-  updateCharPicker();
-  document.getElementById('setupModal').style.display = 'flex';
-}
-
-function startStage() {
-  if (questions.length === 0) {
-    alert("最低1問は登録してください。");
-    return;
-  }
-  document.getElementById('setupModal').style.display = 'none';
-  loadQuestion(0);
-}
-
-function exportQuestionsJSON() {
-  const blob = new Blob([JSON.stringify(questions, null, 2)], { type: "application/json" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = "quiz_questions.json";
-  a.click();
-}
-
-function importQuestionsJSON(e) {
-  const file = e.target.files[0];
-  if (!file) return;
-  const reader = new FileReader();
-  reader.onload = () => {
-    try {
-      const parsed = JSON.parse(reader.result);
-      if (Array.isArray(parsed)) {
-        questions = parsed;
-        saveToLocalStorage();
-        renderModalQList();
-      }
-    } catch {
-      alert("JSONファイルの形式が正しくありません。");
-    }
-  };
-  reader.readAsText(file);
-}
-
-// 初期化
-initQuestions();
-updateCharPicker();
 </script>
 </body>
 </html>
