@@ -286,7 +286,6 @@
   </div>
 
   <div class="header-right">
-    <!-- 声反応＆感度（上下幅広い調整）＆スピーカー遅延補正スライダー -->
     <div class="control-pill" title="マイク感度とスピーカー出力遅延の補正">
       <button id="micToggleBtn" class="mic-btn" style="margin:0; padding:4px 8px; font-size:12px;" onclick="toggleVoiceMic()">🎙️ 声反応OFF</button>
 
@@ -352,6 +351,10 @@ let fallbackTimer = null;
 let batsuCountdownTimer = null;
 const SYNC_LEAD_SEC = 0.07;
 
+// Enter打鍵音などの直後の誤反応を防ぐ不感時間（最低0.2秒以上＝250ms確保）
+const KEY_NOISE_IGNORE_MS = 250;
+let micIgnoreUntilTime = 0;
+
 const questionAudio = new Audio();
 let hasQuestionAudio = false;
 
@@ -374,8 +377,7 @@ function connectQuestionAudioToAnalyser() {
   } catch (e) {}
 }
 
-// スピーカーの遅延を考慮するため、過去のゲーム出力レベル履歴を保持するバッファ
-const outputHistory = []; // { time: performance.now(), level: number }
+const outputHistory = [];
 
 function recordAndGetDelayedInternalOutput(delayMs) {
   gameOutputAnalyser.getByteFrequencyData(gameOutputData);
@@ -387,12 +389,10 @@ function recordAndGetDelayedInternalOutput(delayMs) {
   const now = performance.now();
 
   outputHistory.push({ time: now, level: currentLevel });
-  // 1秒以上前の古い履歴を削除
   while (outputHistory.length > 0 && now - outputHistory[0].time > 1000) {
     outputHistory.shift();
   }
 
-  // (now - delayMs) 時点付近の最大出力レベルを返す（スピーカー経由で遅れてマイクに届く音を相殺）
   const targetTime = now - delayMs;
   let matchedLevel = 0;
   for (let i = outputHistory.length - 1; i >= 0; i--) {
@@ -442,7 +442,7 @@ questionAudio.addEventListener('ended', () => {
 });
 
 // ==========================================
-// 声による早押しストップ（高レンジ感度＆スピーカー遅延補正付き）
+// 声による早押しストップ（打鍵音ガード・高レンジ感度・SP遅延補正）
 // ==========================================
 let micStream = null;
 let micSource = null;
@@ -516,19 +516,16 @@ function monitorVoiceLoop() {
     voiceBandSum += freqData[i];
   }
 
-  // 小さな声から大きな声まで幅広く捉えられるようレンジを拡張
   const rawVoiceLevel = (voiceBandSum / Math.max(1, highBin - lowBin + 1)) / 1.6;
   const delayMs = parseInt(document.getElementById('speakerDelaySlider').value, 10) || 0;
   const delayedOut = recordAndGetDelayedInternalOutput(delayMs);
 
-  // スピーカー遅延を考慮した出力波形分を差し引く
   const adjustedLevel = Math.max(0, rawVoiceLevel - delayedOut * 1.05);
 
   if (adjustedLevel < ambientNoiseFloor + 8) {
     ambientNoiseFloor = ambientNoiseFloor * 0.96 + adjustedLevel * 0.04;
   }
 
-  // 上下に広いダイナミックレンジ（0〜100）
   const voiceDelta = Math.max(0, Math.min(100, (adjustedLevel - ambientNoiseFloor) * 2.4));
   const meterFill = document.getElementById('micMeterFill');
   meterFill.style.width = voiceDelta + "%";
@@ -536,7 +533,9 @@ function monitorVoiceLoop() {
   const threshold = parseInt(document.getElementById('voiceThresholdSlider').value, 10);
   meterFill.style.background = voiceDelta >= threshold ? "#ff4757" : "#2ecc71";
 
-  if (state === 'PLAYING') {
+  const now = performance.now();
+  // Enter押下直後（KEY_NOISE_IGNORE_MSの間）はキーボードのタイプ音対策で反応しない
+  if (state === 'PLAYING' && now >= micIgnoreUntilTime) {
     if (voiceDelta >= threshold) {
       voiceHoldFrames++;
       if (voiceHoldFrames >= 2) {
@@ -781,6 +780,10 @@ async function handleEnter() {
   if (audioCtx.state === 'suspended') await audioCtx.resume();
 
   if (state === 'IDLE') {
+    // Enterのタイプ音に反応しないよう最低0.25秒間マイク判定をガード
+    micIgnoreUntilTime = performance.now() + KEY_NOISE_IGNORE_MS;
+    voiceHoldFrames = 0;
+
     state = 'PLAYING';
     updateStatus('出題中...', '');
     if (hasQuestionAudio) {
@@ -790,6 +793,10 @@ async function handleEnter() {
   } else if (state === 'PLAYING') {
     triggerStopByAction();
   } else if (state === 'STOPPED') {
+    // 再開時のEnterタイプ音にも反応しないようガード
+    micIgnoreUntilTime = performance.now() + KEY_NOISE_IGNORE_MS;
+    voiceHoldFrames = 0;
+
     document.getElementById('questionBox').classList.remove('stopped');
     state = 'PLAYING';
     updateStatus('出題中...', '');
@@ -800,7 +807,6 @@ async function handleEnter() {
   }
 }
 
-// Xキー：不正解音＋公開済み文字はそのまま維持し、3秒後に音声を最初から再生開始
 async function handleJudgeBatsu() {
   if (audioCtx.state === 'suspended') await audioCtx.resume();
   stopAllTimers();
@@ -824,6 +830,9 @@ async function handleJudgeBatsu() {
     } else {
       clearInterval(batsuCountdownTimer);
       if (state === 'COUNTDOWN') {
+        micIgnoreUntilTime = performance.now() + KEY_NOISE_IGNORE_MS;
+        voiceHoldFrames = 0;
+
         state = 'PLAYING';
         updateStatus('音声を最初から再生中（追いつき次第続行）...', '');
         if (hasQuestionAudio) {
@@ -862,7 +871,6 @@ function handleJudgeMaru() {
   const myCount = Math.min(chars.length, Math.max(1, q.pushCharCount || 1));
   const evCount = Math.min(chars.length, Math.max(1, everyonePushCount));
 
-  // 解説（全文引用）は出さず、何文字目かだけをシンプルに表示
   document.getElementById('everyonePointLabel').textContent = `👥 みんなの押しポイント： ${evCount} 文字目`;
   document.getElementById('myPointLabel').textContent = `⚡ 過去の僕の押しポイント： ${myCount} 文字目`;
 
