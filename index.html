@@ -23,7 +23,8 @@
     align-items: center;
     border-bottom: 2px solid #45a29e;
     flex-shrink: 0;
-    gap: 12px;
+    gap: 10px;
+    flex-wrap: wrap;
   }
   .header-left {
     display: flex;
@@ -43,7 +44,7 @@
   .header-right {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 8px;
     flex-wrap: wrap;
   }
   .control-pill {
@@ -57,7 +58,7 @@
     font-size: 12px;
   }
   .mic-meter-wrap {
-    width: 70px;
+    width: 75px;
     height: 10px;
     background: #0b0c10;
     border-radius: 5px;
@@ -82,12 +83,13 @@
     padding: 6px 14px;
     border-radius: 20px;
     font-weight: bold;
-    font-size: 15px;
+    font-size: 14px;
     background: #45a29e;
     color: #0b0c10;
     white-space: nowrap;
   }
   .status-badge.stopped { background: #f1c40f; color: #000; }
+  .status-badge.countdown { background: #e67e22; color: #fff; }
   .status-badge.finished { background: #2ecc71; color: #000; }
 
   main {
@@ -103,8 +105,8 @@
   .question-box {
     width: 95%;
     max-width: 1550px;
-    min-height: 330px;
-    max-height: 50vh;
+    min-height: 340px;
+    max-height: 54vh;
     background: #141920;
     border: 5px solid #45a29e;
     border-radius: 20px;
@@ -151,7 +153,7 @@
     align-items: center;
     gap: 12px;
     margin-top: 18px;
-    min-height: 190px;
+    min-height: 165px;
   }
   .answer-panel {
     font-size: clamp(32px, 3vw, 48px);
@@ -188,17 +190,11 @@
     box-shadow: 0 0 25px rgba(255, 71, 87, 0.45);
   }
   .point-label {
-    font-size: 18px;
+    font-size: clamp(22px, 2vw, 30px);
     display: block;
-    margin-bottom: 4px;
   }
   .point-card.everyone .point-label { color: #48dbfb; }
   .point-card.mine .point-label { color: #ff9ff3; }
-  .point-quote {
-    font-size: clamp(24px, 2.3vw, 36px);
-    color: #feca57;
-    word-break: break-all;
-  }
 
   @keyframes popIn {
     0% { transform: scale(0.94); opacity: 0; }
@@ -290,14 +286,22 @@
   </div>
 
   <div class="header-right">
-    <div class="control-pill" title="ゲーム音や環境音を除外し、声だけでストップさせる感度調整">
+    <!-- 声反応＆感度（上下幅広い調整）＆スピーカー遅延補正スライダー -->
+    <div class="control-pill" title="マイク感度とスピーカー出力遅延の補正">
       <button id="micToggleBtn" class="mic-btn" style="margin:0; padding:4px 8px; font-size:12px;" onclick="toggleVoiceMic()">🎙️ 声反応OFF</button>
-      <span>感度:</span>
-      <input type="range" id="voiceThresholdSlider" min="10" max="95" value="45" style="width:85px;" oninput="updateThresholdUI()">
+
+      <span>しきい値:</span>
+      <input type="range" id="voiceThresholdSlider" min="2" max="100" value="35" style="width:90px;" oninput="updateThresholdUI()">
+      <span id="thresholdValLabel" style="width:26px; text-align:right; color:#ff9ff3;">35</span>
+
       <div class="mic-meter-wrap">
         <div class="mic-meter-fill" id="micMeterFill"></div>
-        <div class="mic-threshold-line" id="micThresholdLine" style="left:45%;"></div>
+        <div class="mic-threshold-line" id="micThresholdLine" style="left:35%;"></div>
       </div>
+
+      <span style="margin-left:6px; border-left:1px solid #45475a; padding-left:8px;">SP遅延:</span>
+      <input type="range" id="speakerDelaySlider" min="0" max="500" step="10" value="80" style="width:75px;" oninput="updateDelayUI()">
+      <span id="speakerDelayLabel" style="width:42px; text-align:right; color:#66fcf1;">80ms</span>
     </div>
 
     <div id="statusBadge" class="status-badge">待機中（Enterで開始）</div>
@@ -312,11 +316,9 @@
     <div class="comparison-grid" id="comparisonGrid">
       <div class="point-card everyone">
         <span class="point-label" id="everyonePointLabel">👥 みんなの押しポイント</span>
-        <span class="point-quote" id="everyonePointQuote"></span>
       </div>
       <div class="point-card mine">
         <span class="point-label" id="myPointLabel">⚡ 過去の僕の押しポイント</span>
-        <span class="point-quote" id="myPointQuote"></span>
       </div>
     </div>
   </div>
@@ -324,7 +326,7 @@
 
 <footer>
   <div>
-    <strong>操作:</strong> [Enter] 進行/停止 ｜ [O] 正解＆押しポイント同時発表 ｜ [X] 不正解(音声最初から・文字維持) ｜ [R] 全文 ｜ [→] 次へ
+    <strong>操作:</strong> [Enter] 進行/停止 ｜ [O] 正解＆押しポイント同時発表 ｜ [X] 不正解(3秒後音声最初から) ｜ [R] 全文 ｜ [→] 次へ
   </div>
   <div>
     <button onclick="prevQuestion()">◀ 前へ</button>
@@ -339,14 +341,16 @@
 let questions = [];
 let currentIndex = 0;
 
+// 'IDLE' | 'PLAYING' | 'STOPPED' | 'COUNTDOWN' | 'FINISHED'
 let state = 'IDLE';
-let maxRevealedCount = 0; // これまでに公開済みの最大文字数（Xで巻き戻しても減らない）
+let maxRevealedCount = 0;
 let everyonePushCount = null;
 let isResultRevealed = false;
 
 let syncRafId = null;
 let fallbackTimer = null;
-const SYNC_LEAD_SEC = 0.07; // 音声と視覚表示の微細な先読み補正
+let batsuCountdownTimer = null;
+const SYNC_LEAD_SEC = 0.07;
 
 const questionAudio = new Audio();
 let hasQuestionAudio = false;
@@ -370,13 +374,38 @@ function connectQuestionAudioToAnalyser() {
   } catch (e) {}
 }
 
-function getInternalAudioLevel() {
+// スピーカーの遅延を考慮するため、過去のゲーム出力レベル履歴を保持するバッファ
+const outputHistory = []; // { time: performance.now(), level: number }
+
+function recordAndGetDelayedInternalOutput(delayMs) {
   gameOutputAnalyser.getByteFrequencyData(gameOutputData);
   let sum = 0;
   for (let i = 0; i < gameOutputData.length; i++) {
     sum += gameOutputData[i];
   }
-  return (sum / gameOutputData.length) / 2.55;
+  const currentLevel = (sum / gameOutputData.length) / 2.55;
+  const now = performance.now();
+
+  outputHistory.push({ time: now, level: currentLevel });
+  // 1秒以上前の古い履歴を削除
+  while (outputHistory.length > 0 && now - outputHistory[0].time > 1000) {
+    outputHistory.shift();
+  }
+
+  // (now - delayMs) 時点付近の最大出力レベルを返す（スピーカー経由で遅れてマイクに届く音を相殺）
+  const targetTime = now - delayMs;
+  let matchedLevel = 0;
+  for (let i = outputHistory.length - 1; i >= 0; i--) {
+    const dt = Math.abs(outputHistory[i].time - targetTime);
+    if (dt <= 60) {
+      if (outputHistory[i].level > matchedLevel) {
+        matchedLevel = outputHistory[i].level;
+      }
+    } else if (outputHistory[i].time < targetTime - 60) {
+      break;
+    }
+  }
+  return matchedLevel;
 }
 
 document.getElementById('jsonInput').addEventListener('change', (e) => {
@@ -413,14 +442,14 @@ questionAudio.addEventListener('ended', () => {
 });
 
 // ==========================================
-// 声による早押しストップ（ゲーム音・環境音キャンセリング）
+// 声による早押しストップ（高レンジ感度＆スピーカー遅延補正付き）
 // ==========================================
 let micStream = null;
 let micSource = null;
 let micAnalyser = null;
 let micRafId = null;
 let isMicEnabled = false;
-let ambientNoiseFloor = 8;
+let ambientNoiseFloor = 4;
 let voiceHoldFrames = 0;
 
 async function toggleVoiceMic() {
@@ -456,13 +485,13 @@ async function toggleVoiceMic() {
 
     micAnalyser = audioCtx.createAnalyser();
     micAnalyser.fftSize = 512;
-    micAnalyser.smoothingTimeConstant = 0.3;
+    micAnalyser.smoothingTimeConstant = 0.25;
 
     micSource.connect(voiceFilter);
     voiceFilter.connect(micAnalyser);
 
     isMicEnabled = true;
-    ambientNoiseFloor = 8;
+    ambientNoiseFloor = 4;
     btn.textContent = "🎙️ 声反応ON";
     btn.classList.add('active');
     monitorVoiceLoop();
@@ -479,23 +508,28 @@ function monitorVoiceLoop() {
 
   const sampleRate = audioCtx.sampleRate;
   const binHz = (sampleRate / 2) / freqData.length;
-  const lowBin = Math.floor(300 / binHz);
-  const highBin = Math.min(freqData.length - 1, Math.ceil(3000 / binHz));
+  const lowBin = Math.floor(280 / binHz);
+  const highBin = Math.min(freqData.length - 1, Math.ceil(3200 / binHz));
 
   let voiceBandSum = 0;
   for (let i = lowBin; i <= highBin; i++) {
     voiceBandSum += freqData[i];
   }
 
-  const rawVoiceLevel = (voiceBandSum / Math.max(1, highBin - lowBin + 1)) / 2.2;
-  const internalOut = getInternalAudioLevel();
-  const adjustedLevel = Math.max(0, rawVoiceLevel - internalOut * 0.95);
+  // 小さな声から大きな声まで幅広く捉えられるようレンジを拡張
+  const rawVoiceLevel = (voiceBandSum / Math.max(1, highBin - lowBin + 1)) / 1.6;
+  const delayMs = parseInt(document.getElementById('speakerDelaySlider').value, 10) || 0;
+  const delayedOut = recordAndGetDelayedInternalOutput(delayMs);
 
-  if (adjustedLevel < ambientNoiseFloor + 12) {
+  // スピーカー遅延を考慮した出力波形分を差し引く
+  const adjustedLevel = Math.max(0, rawVoiceLevel - delayedOut * 1.05);
+
+  if (adjustedLevel < ambientNoiseFloor + 8) {
     ambientNoiseFloor = ambientNoiseFloor * 0.96 + adjustedLevel * 0.04;
   }
 
-  const voiceDelta = Math.max(0, Math.min(100, (adjustedLevel - ambientNoiseFloor) * 1.8));
+  // 上下に広いダイナミックレンジ（0〜100）
+  const voiceDelta = Math.max(0, Math.min(100, (adjustedLevel - ambientNoiseFloor) * 2.4));
   const meterFill = document.getElementById('micMeterFill');
   meterFill.style.width = voiceDelta + "%";
 
@@ -522,6 +556,12 @@ function monitorVoiceLoop() {
 function updateThresholdUI() {
   const val = document.getElementById('voiceThresholdSlider').value;
   document.getElementById('micThresholdLine').style.left = val + "%";
+  document.getElementById('thresholdValLabel').textContent = val;
+}
+
+function updateDelayUI() {
+  const val = document.getElementById('speakerDelaySlider').value;
+  document.getElementById('speakerDelayLabel').textContent = val + "ms";
 }
 
 // ==========================================
@@ -609,14 +649,15 @@ function playBuzzerSound() {
 // ==========================================
 // クイズ進行＆エディタJSON完全同期エンジン
 // ==========================================
-function stopAllPlaybackTimers() {
+function stopAllTimers() {
   cancelAnimationFrame(syncRafId);
   clearInterval(fallbackTimer);
+  clearInterval(batsuCountdownTimer);
 }
 
 function loadQuestion(idx) {
   if (idx < 0 || idx >= questions.length) return;
-  stopAllPlaybackTimers();
+  stopAllTimers();
   questionAudio.pause();
   questionAudio.currentTime = 0;
 
@@ -667,7 +708,6 @@ function renderQuestionText() {
     return;
   }
 
-  // Oを押して答え＆押しポイント同時公開時：文字だけを挿入し、余計なラベルは付けない
   const myPos = Math.min(chars.length, Math.max(1, q.pushCharCount || 1));
   const evPos = everyonePushCount !== null ? Math.min(chars.length, Math.max(1, everyonePushCount)) : null;
 
@@ -689,14 +729,14 @@ function renderQuestionText() {
   box.innerHTML = html;
 }
 
-// 音声の再生位置とエディタのtimestampsを照合して文字を進めるループ
 function startSyncLoop() {
-  stopAllPlaybackTimers();
+  cancelAnimationFrame(syncRafId);
+  clearInterval(fallbackTimer);
+
   const q = questions[currentIndex];
   const chars = q.chars || Array.from(q.text);
   const timestamps = Array.isArray(q.timestamps) ? q.timestamps : null;
 
-  // 音声とtimestampsがある場合はエディタのタイミングに完全同期
   if (hasQuestionAudio && timestamps && timestamps.length > 0) {
     const step = () => {
       if (state !== 'PLAYING') return;
@@ -705,7 +745,6 @@ function startSyncLoop() {
       while (countByAudio < chars.length && countByAudio < timestamps.length && effectiveTime >= timestamps[countByAudio]) {
         countByAudio++;
       }
-      // X押下後は maxRevealedCount より少ない間は維持し、追いついて超えたら進みだす
       if (countByAudio > maxRevealedCount) {
         maxRevealedCount = countByAudio;
         renderQuestionText();
@@ -714,7 +753,6 @@ function startSyncLoop() {
     };
     syncRafId = requestAnimationFrame(step);
   } else {
-    // 音声がない問題データの場合のフォールバック
     fallbackTimer = setInterval(() => {
       if (maxRevealedCount < chars.length) {
         maxRevealedCount++;
@@ -730,13 +768,13 @@ function startSyncLoop() {
 
 function triggerStopByAction() {
   if (state !== 'PLAYING') return;
-  stopAllPlaybackTimers();
+  stopAllTimers();
   if (hasQuestionAudio) questionAudio.pause();
   state = 'STOPPED';
   everyonePushCount = Math.max(1, maxRevealedCount);
   playBuzzerSound();
   document.getElementById('questionBox').classList.add('stopped');
-  updateStatus(`ストップ！（${everyonePushCount}文字目）Oで正解 / Xで最初から音声再生`, 'stopped');
+  updateStatus(`ストップ！（${everyonePushCount}文字目）Oで正解 / Xで3秒後再開`, 'stopped');
 }
 
 async function handleEnter() {
@@ -762,29 +800,44 @@ async function handleEnter() {
   }
 }
 
-// Xキー：不正解音＋文字は公開済み分を維持したまま、音声のみ最初から再生し追いついたら進行再開
+// Xキー：不正解音＋公開済み文字はそのまま維持し、3秒後に音声を最初から再生開始
 async function handleJudgeBatsu() {
   if (audioCtx.state === 'suspended') await audioCtx.resume();
-  stopAllPlaybackTimers();
-  playBatsuSoundOnly();
-
-  document.getElementById('questionBox').classList.remove('stopped');
-  state = 'PLAYING';
-  updateStatus('不正解！音声を最初から再生中（追いつき次第続行）...', '');
-
-  // maxRevealedCount はリセットせず維持！
-  renderQuestionText();
-
+  stopAllTimers();
   if (hasQuestionAudio) {
     questionAudio.pause();
     questionAudio.currentTime = 0;
-    questionAudio.play().catch(err => console.warn("音声再生エラー:", err));
   }
-  startSyncLoop();
+
+  playBatsuSoundOnly();
+  document.getElementById('questionBox').classList.remove('stopped');
+  renderQuestionText();
+
+  state = 'COUNTDOWN';
+  let remain = 3;
+  updateStatus(`不正解！ ${remain}秒後に音声を最初から再生...`, 'countdown');
+
+  batsuCountdownTimer = setInterval(() => {
+    remain--;
+    if (remain > 0) {
+      updateStatus(`不正解！ ${remain}秒後に音声を最初から再生...`, 'countdown');
+    } else {
+      clearInterval(batsuCountdownTimer);
+      if (state === 'COUNTDOWN') {
+        state = 'PLAYING';
+        updateStatus('音声を最初から再生中（追いつき次第続行）...', '');
+        if (hasQuestionAudio) {
+          questionAudio.currentTime = 0;
+          questionAudio.play().catch(err => console.warn("音声再生エラー:", err));
+        }
+        startSyncLoop();
+      }
+    }
+  }, 1000);
 }
 
 function handleJudgeMaru() {
-  stopAllPlaybackTimers();
+  stopAllTimers();
   if (hasQuestionAudio) questionAudio.pause();
 
   const q = questions[currentIndex];
@@ -807,23 +860,18 @@ function handleJudgeMaru() {
   ansPanel.style.display = 'block';
 
   const myCount = Math.min(chars.length, Math.max(1, q.pushCharCount || 1));
-  const mySnippet = chars.slice(0, myCount).join('');
-
   const evCount = Math.min(chars.length, Math.max(1, everyonePushCount));
-  const evSnippet = chars.slice(0, evCount).join('');
 
-  document.getElementById('everyonePointLabel').textContent = `👥 みんなの押しポイント（${evCount}文字目）`;
-  document.getElementById('everyonePointQuote').textContent = `「${evSnippet}／」`;
-
-  document.getElementById('myPointLabel').textContent = `⚡ 過去の僕の押しポイント（${myCount}文字目）`;
-  document.getElementById('myPointQuote').textContent = `「${mySnippet}／」`;
+  // 解説（全文引用）は出さず、何文字目かだけをシンプルに表示
+  document.getElementById('everyonePointLabel').textContent = `👥 みんなの押しポイント： ${evCount} 文字目`;
+  document.getElementById('myPointLabel').textContent = `⚡ 過去の僕の押しポイント： ${myCount} 文字目`;
 
   document.getElementById('comparisonGrid').style.display = 'grid';
   updateStatus('正解発表完了！（→で次の問題）', 'finished');
 }
 
 function revealAll() {
-  stopAllPlaybackTimers();
+  stopAllTimers();
   const q = questions[currentIndex];
   const chars = q.chars || Array.from(q.text);
   maxRevealedCount = chars.length;
