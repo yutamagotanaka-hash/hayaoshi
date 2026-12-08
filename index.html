@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>過去の僕に勝てますか？ - 早押しクイズ（単体版）</title>
+<title>過去の僕に勝てますか？ - 早押しクイズ出題システム</title>
 <style>
   body {
     font-family: 'Hiragino Kaku Gothic ProN', 'Meiryo', sans-serif;
@@ -129,18 +129,18 @@
   .slash-my {
     color: #ff4757;
     font-weight: 900;
-    background: rgba(255, 71, 87, 0.2);
+    background: rgba(255, 71, 87, 0.22);
     border-radius: 6px;
-    padding: 0 4px;
-    margin: 0 2px;
+    padding: 0 3px;
+    margin: 0 1px;
   }
   .slash-everyone {
     color: #00d2d3;
     font-weight: 900;
-    background: rgba(0, 210, 211, 0.2);
+    background: rgba(0, 210, 211, 0.22);
     border-radius: 6px;
-    padding: 0 4px;
-    margin: 0 2px;
+    padding: 0 3px;
+    margin: 0 1px;
   }
 
   .reveal-area {
@@ -274,7 +274,7 @@
 <div id="judgeOverlay" class="judge-overlay"></div>
 
 <div class="setup-overlay" id="setupOverlay">
-  <div class="theme-title" style="font-size: 20px; padding: 6px 20px;">STAGE QUIZ CHALLENGE（単体版）</div>
+  <div class="theme-title" style="font-size: 20px; padding: 6px 20px;">STAGE QUIZ CHALLENGE</div>
   <h1 style="color:#66fcf1; font-size: 40px; margin: 0;">⚡ 過去の僕に勝てますか？</h1>
   <p style="color:#c5c6c7; font-size: 17px;">エディタで作成した <code>quiz_stage_data.json</code> を読み込んでください。</p>
   <input type="file" id="jsonInput" accept=".json" style="font-size: 18px; padding: 12px; background: #1f2833; border-radius: 8px; border: 1px solid #45a29e;">
@@ -290,16 +290,10 @@
   </div>
 
   <div class="header-right">
-    <div class="control-pill" title="1文字が表示されるスピードを調整します">
-      <span>速度:</span>
-      <input type="range" id="speedSlider" min="40" max="250" step="10" value="110" style="width:75px; direction:rtl;" oninput="updateSpeedLabel()">
-      <span id="speedLabel" style="width:42px; text-align:right; color:#66fcf1;">110ms</span>
-    </div>
-
     <div class="control-pill" title="ゲーム音や環境音を除外し、声だけでストップさせる感度調整">
       <button id="micToggleBtn" class="mic-btn" style="margin:0; padding:4px 8px; font-size:12px;" onclick="toggleVoiceMic()">🎙️ 声反応OFF</button>
       <span>感度:</span>
-      <input type="range" id="voiceThresholdSlider" min="10" max="95" value="45" style="width:80px;" oninput="updateThresholdUI()">
+      <input type="range" id="voiceThresholdSlider" min="10" max="95" value="45" style="width:85px;" oninput="updateThresholdUI()">
       <div class="mic-meter-wrap">
         <div class="mic-meter-fill" id="micMeterFill"></div>
         <div class="mic-threshold-line" id="micThresholdLine" style="left:45%;"></div>
@@ -330,12 +324,12 @@
 
 <footer>
   <div>
-    <strong>操作:</strong> [Enter] 進行/停止 ｜ [O] 正解＆押しポイント同時発表 ｜ [X] 不正解音 ｜ [R] 全文 ｜ [→] 次へ
+    <strong>操作:</strong> [Enter] 進行/停止 ｜ [O] 正解＆押しポイント同時発表 ｜ [X] 不正解(音声最初から・文字維持) ｜ [R] 全文 ｜ [→] 次へ
   </div>
   <div>
     <button onclick="prevQuestion()">◀ 前へ</button>
     <button class="maru-btn" onclick="handleJudgeMaru()">⭕ 正解＆押し発表 (O)</button>
-    <button class="batsu-btn" onclick="playBatsu()">❌ 不正解 (X)</button>
+    <button class="batsu-btn" onclick="handleJudgeBatsu()">❌ 不正解 (X)</button>
     <button onclick="revealAll()">全文 (R)</button>
     <button onclick="nextQuestion()">次へ ▶</button>
   </div>
@@ -346,12 +340,14 @@ let questions = [];
 let currentIndex = 0;
 
 let state = 'IDLE';
-let revealedCount = 0;
+let maxRevealedCount = 0; // これまでに公開済みの最大文字数（Xで巻き戻しても減らない）
 let everyonePushCount = null;
 let isResultRevealed = false;
-let textTimer = null;
 
-// 問題音声再生用Audioオブジェクト
+let syncRafId = null;
+let fallbackTimer = null;
+const SYNC_LEAD_SEC = 0.07; // 音声と視覚表示の微細な先読み補正
+
 const questionAudio = new Audio();
 let hasQuestionAudio = false;
 
@@ -364,7 +360,6 @@ gameOutputAnalyser.fftSize = 256;
 const gameOutputData = new Uint8Array(gameOutputAnalyser.frequencyBinCount);
 gameOutputAnalyser.connect(audioCtx.destination);
 
-// 問題音声もアナライザー経由で出力し、スピーカーからの問題音声で声マイクが誤爆しないようにする
 let questionAudioSourceConnected = false;
 function connectQuestionAudioToAnalyser() {
   if (questionAudioSourceConnected) return;
@@ -372,9 +367,7 @@ function connectQuestionAudioToAnalyser() {
     const src = audioCtx.createMediaElementSource(questionAudio);
     src.connect(gameOutputAnalyser);
     questionAudioSourceConnected = true;
-  } catch (e) {
-    // すでに接続済みなどの場合は無視
-  }
+  } catch (e) {}
 }
 
 function getInternalAudioLevel() {
@@ -407,6 +400,21 @@ document.getElementById('jsonInput').addEventListener('change', (e) => {
   reader.readAsText(file);
 });
 
+questionAudio.addEventListener('ended', () => {
+  cancelAnimationFrame(syncRafId);
+  if (state === 'PLAYING' && !isResultRevealed) {
+    const q = questions[currentIndex];
+    const chars = q.chars || Array.from(q.text);
+    maxRevealedCount = chars.length;
+    renderQuestionText();
+    state = 'FINISHED';
+    updateStatus('読み上げ終了（Oで正解＆押し発表）', 'finished');
+  }
+});
+
+// ==========================================
+// 声による早押しストップ（ゲーム音・環境音キャンセリング）
+// ==========================================
 let micStream = null;
 let micSource = null;
 let micAnalyser = null;
@@ -516,6 +524,9 @@ function updateThresholdUI() {
   document.getElementById('micThresholdLine').style.left = val + "%";
 }
 
+// ==========================================
+// 効果音・視覚演出
+// ==========================================
 function showJudgeMark(symbol, className) {
   const el = document.getElementById('judgeOverlay');
   el.textContent = symbol;
@@ -549,7 +560,7 @@ function playMaruSoundOnly() {
   });
 }
 
-function playBatsu() {
+function playBatsuSoundOnly() {
   showJudgeMark('❌', 'judge-batsu');
   const box = document.getElementById('questionBox');
   box.classList.add('wrong-flash');
@@ -595,27 +606,22 @@ function playBuzzerSound() {
   osc.stop(audioCtx.currentTime + 0.45);
 }
 
-function getCharIntervalMs() {
-  return parseInt(document.getElementById('speedSlider').value, 10) || 110;
-}
-
-function updateSpeedLabel() {
-  const ms = getCharIntervalMs();
-  document.getElementById('speedLabel').textContent = ms + "ms";
-  if (state === 'PLAYING') {
-    clearInterval(textTimer);
-    startTextTimer();
-  }
+// ==========================================
+// クイズ進行＆エディタJSON完全同期エンジン
+// ==========================================
+function stopAllPlaybackTimers() {
+  cancelAnimationFrame(syncRafId);
+  clearInterval(fallbackTimer);
 }
 
 function loadQuestion(idx) {
   if (idx < 0 || idx >= questions.length) return;
-  clearInterval(textTimer);
+  stopAllPlaybackTimers();
   questionAudio.pause();
   questionAudio.currentTime = 0;
 
   currentIndex = idx;
-  revealedCount = 0;
+  maxRevealedCount = 0;
   everyonePushCount = null;
   isResultRevealed = false;
   state = 'IDLE';
@@ -657,10 +663,11 @@ function renderQuestionText() {
   const box = document.getElementById('questionBox');
 
   if (!isResultRevealed) {
-    box.textContent = chars.slice(0, revealedCount).join('');
+    box.textContent = chars.slice(0, maxRevealedCount).join('');
     return;
   }
 
+  // Oを押して答え＆押しポイント同時公開時：文字だけを挿入し、余計なラベルは付けない
   const myPos = Math.min(chars.length, Math.max(1, q.pushCharCount || 1));
   const evPos = everyonePushCount !== null ? Math.min(chars.length, Math.max(1, everyonePushCount)) : null;
 
@@ -669,43 +676,67 @@ function renderQuestionText() {
     html += escapeHtml(chars[i]);
     const posAfterChar = i + 1;
     if (evPos !== null && posAfterChar === evPos && posAfterChar === myPos) {
-      html += `<span class="slash-everyone">／(同着!)</span>`;
+      html += `<span class="slash-everyone">／</span>`;
     } else {
       if (evPos !== null && posAfterChar === evPos) {
-        html += `<span class="slash-everyone">／(みんな)</span>`;
+        html += `<span class="slash-everyone">／</span>`;
       }
       if (posAfterChar === myPos) {
-        html += `<span class="slash-my">／(僕)</span>`;
+        html += `<span class="slash-my">／</span>`;
       }
     }
   }
   box.innerHTML = html;
 }
 
-function startTextTimer() {
+// 音声の再生位置とエディタのtimestampsを照合して文字を進めるループ
+function startSyncLoop() {
+  stopAllPlaybackTimers();
   const q = questions[currentIndex];
   const chars = q.chars || Array.from(q.text);
-  textTimer = setInterval(() => {
-    if (revealedCount < chars.length) {
-      revealedCount++;
-      renderQuestionText();
-    } else {
-      clearInterval(textTimer);
-      state = 'FINISHED';
-      updateStatus('読み上げ終了（Oで正解＆押し発表）', 'finished');
-    }
-  }, getCharIntervalMs());
+  const timestamps = Array.isArray(q.timestamps) ? q.timestamps : null;
+
+  // 音声とtimestampsがある場合はエディタのタイミングに完全同期
+  if (hasQuestionAudio && timestamps && timestamps.length > 0) {
+    const step = () => {
+      if (state !== 'PLAYING') return;
+      const effectiveTime = questionAudio.currentTime + SYNC_LEAD_SEC;
+      let countByAudio = 0;
+      while (countByAudio < chars.length && countByAudio < timestamps.length && effectiveTime >= timestamps[countByAudio]) {
+        countByAudio++;
+      }
+      // X押下後は maxRevealedCount より少ない間は維持し、追いついて超えたら進みだす
+      if (countByAudio > maxRevealedCount) {
+        maxRevealedCount = countByAudio;
+        renderQuestionText();
+      }
+      syncRafId = requestAnimationFrame(step);
+    };
+    syncRafId = requestAnimationFrame(step);
+  } else {
+    // 音声がない問題データの場合のフォールバック
+    fallbackTimer = setInterval(() => {
+      if (maxRevealedCount < chars.length) {
+        maxRevealedCount++;
+        renderQuestionText();
+      } else {
+        clearInterval(fallbackTimer);
+        state = 'FINISHED';
+        updateStatus('読み上げ終了（Oで正解＆押し発表）', 'finished');
+      }
+    }, 110);
+  }
 }
 
 function triggerStopByAction() {
   if (state !== 'PLAYING') return;
-  clearInterval(textTimer);
+  stopAllPlaybackTimers();
   if (hasQuestionAudio) questionAudio.pause();
   state = 'STOPPED';
-  everyonePushCount = Math.max(1, revealedCount);
+  everyonePushCount = Math.max(1, maxRevealedCount);
   playBuzzerSound();
   document.getElementById('questionBox').classList.add('stopped');
-  updateStatus(`ストップ！（${everyonePushCount}文字目）Oで正解 / Enterで再開`, 'stopped');
+  updateStatus(`ストップ！（${everyonePushCount}文字目）Oで正解 / Xで最初から音声再生`, 'stopped');
 }
 
 async function handleEnter() {
@@ -717,7 +748,7 @@ async function handleEnter() {
     if (hasQuestionAudio) {
       questionAudio.play().catch(err => console.warn("音声再生エラー:", err));
     }
-    startTextTimer();
+    startSyncLoop();
   } else if (state === 'PLAYING') {
     triggerStopByAction();
   } else if (state === 'STOPPED') {
@@ -727,22 +758,43 @@ async function handleEnter() {
     if (hasQuestionAudio && !questionAudio.ended) {
       questionAudio.play().catch(err => console.warn("音声再生エラー:", err));
     }
-    startTextTimer();
+    startSyncLoop();
   }
 }
 
+// Xキー：不正解音＋文字は公開済み分を維持したまま、音声のみ最初から再生し追いついたら進行再開
+async function handleJudgeBatsu() {
+  if (audioCtx.state === 'suspended') await audioCtx.resume();
+  stopAllPlaybackTimers();
+  playBatsuSoundOnly();
+
+  document.getElementById('questionBox').classList.remove('stopped');
+  state = 'PLAYING';
+  updateStatus('不正解！音声を最初から再生中（追いつき次第続行）...', '');
+
+  // maxRevealedCount はリセットせず維持！
+  renderQuestionText();
+
+  if (hasQuestionAudio) {
+    questionAudio.pause();
+    questionAudio.currentTime = 0;
+    questionAudio.play().catch(err => console.warn("音声再生エラー:", err));
+  }
+  startSyncLoop();
+}
+
 function handleJudgeMaru() {
-  clearInterval(textTimer);
+  stopAllPlaybackTimers();
   if (hasQuestionAudio) questionAudio.pause();
 
   const q = questions[currentIndex];
   const chars = q.chars || Array.from(q.text);
 
   if (everyonePushCount === null) {
-    everyonePushCount = Math.max(1, revealedCount);
+    everyonePushCount = Math.max(1, maxRevealedCount);
   }
 
-  revealedCount = chars.length;
+  maxRevealedCount = chars.length;
   isResultRevealed = true;
   state = 'FINISHED';
   document.getElementById('questionBox').classList.remove('stopped');
@@ -771,10 +823,10 @@ function handleJudgeMaru() {
 }
 
 function revealAll() {
-  clearInterval(textTimer);
+  stopAllPlaybackTimers();
   const q = questions[currentIndex];
   const chars = q.chars || Array.from(q.text);
-  revealedCount = chars.length;
+  maxRevealedCount = chars.length;
   renderQuestionText();
 }
 
@@ -796,7 +848,7 @@ window.addEventListener('keydown', (e) => {
   } else if (e.key === 'o' || e.key === 'O') {
     handleJudgeMaru();
   } else if (e.key === 'x' || e.key === 'X') {
-    playBatsu();
+    handleJudgeBatsu();
   } else if (e.key === 'r' || e.key === 'R') {
     revealAll();
   } else if (e.key === 'ArrowRight') {
