@@ -3,298 +3,1011 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>早押しクイズ 音声同期エディタ</title>
+<title>過去の僕に勝てますか？ - 早押しクイズ出題システム</title>
 <style>
-  body { font-family: 'Helvetica Neue', Arial, sans-serif; background: #1e1e2e; color: #cdd6f4; margin: 0; padding: 20px; }
-  .container { max-width: 1000px; margin: 0 auto; }
-  h1 { color: #89b4fa; border-bottom: 2px solid #313244; padding-bottom: 10px; }
-  .card { background: #313244; padding: 20px; border-radius: 8px; margin-bottom: 20px; }
-  label { display: block; margin-bottom: 5px; font-weight: bold; color: #a6adc8; }
-  input[type="text"], textarea { width: 100%; padding: 10px; border-radius: 5px; border: 1px solid #45475a; background: #181825; color: #fff; font-size: 16px; box-sizing: border-box; margin-bottom: 15px; }
-  button { background: #89b4fa; color: #11111b; border: none; padding: 10px 18px; border-radius: 5px; font-weight: bold; cursor: pointer; font-size: 14px; margin-right: 8px; transition: 0.2s; }
-  button:hover { background: #b4befe; }
-  button.danger { background: #f38ba8; }
-  button.success { background: #a6e3a1; }
-  canvas { width: 100%; height: 120px; background: #11111b; border-radius: 5px; cursor: pointer; display: block; margin: 10px 0; }
-  .char-grid { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 15px; }
-  .char-box { background: #181825; border: 1px solid #45475a; padding: 8px; border-radius: 5px; text-align: center; min-width: 45px; cursor: pointer; }
-  .char-box.active { border-color: #f9e2af; background: #3b382b; }
-  .char-box .char { font-size: 20px; font-weight: bold; display: block; }
-  .char-box .time { font-size: 11px; color: #a6adc8; }
-  .question-list { list-style: none; padding: 0; }
-  .question-list li { background: #181825; padding: 12px; margin-bottom: 8px; border-radius: 5px; display: flex; justify-content: space-between; align-items: center; }
-  .controls { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+  body {
+    font-family: 'Hiragino Kaku Gothic ProN', 'Meiryo', sans-serif;
+    background: #0b0c10;
+    color: #ffffff;
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    overflow: hidden;
+  }
+  header {
+    background: #1f2833;
+    padding: 10px 20px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-bottom: 2px solid #45a29e;
+    flex-shrink: 0;
+    gap: 12px;
+  }
+  .header-left {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+  .theme-title {
+    background: linear-gradient(90deg, #ff4b2b, #ff416c);
+    color: #fff;
+    padding: 5px 14px;
+    border-radius: 6px;
+    font-weight: bold;
+    font-size: 16px;
+    letter-spacing: 1px;
+    white-space: nowrap;
+  }
+  .header-right {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .control-pill {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    background: #141920;
+    padding: 5px 10px;
+    border-radius: 8px;
+    border: 1px solid #45475a;
+    font-size: 12px;
+  }
+  .mic-meter-wrap {
+    width: 70px;
+    height: 10px;
+    background: #0b0c10;
+    border-radius: 5px;
+    overflow: hidden;
+    position: relative;
+    border: 1px solid #45475a;
+  }
+  .mic-meter-fill {
+    height: 100%;
+    width: 0%;
+    background: #2ecc71;
+    transition: width 0.05s;
+  }
+  .mic-threshold-line {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 2px;
+    background: #ff4757;
+  }
+  .status-badge {
+    padding: 6px 14px;
+    border-radius: 20px;
+    font-weight: bold;
+    font-size: 15px;
+    background: #45a29e;
+    color: #0b0c10;
+    white-space: nowrap;
+  }
+  .status-badge.stopped { background: #f1c40f; color: #000; }
+  .status-badge.finished { background: #2ecc71; color: #000; }
+
+  main {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    padding: 18px 28px;
+    position: relative;
+    overflow: hidden;
+  }
+  .question-box {
+    width: 95%;
+    max-width: 1550px;
+    min-height: 330px;
+    max-height: 50vh;
+    background: #141920;
+    border: 5px solid #45a29e;
+    border-radius: 20px;
+    padding: 36px 44px;
+    font-size: clamp(40px, 4.1vw, 66px);
+    font-weight: bold;
+    line-height: 1.55;
+    letter-spacing: 2px;
+    box-shadow: 0 0 35px rgba(69, 162, 158, 0.25);
+    transition: border-color 0.2s, box-shadow 0.2s;
+    word-break: break-all;
+    overflow-y: auto;
+  }
+  .question-box.stopped {
+    border-color: #f1c40f;
+    box-shadow: 0 0 50px rgba(241, 196, 15, 0.6);
+  }
+  .question-box.wrong-flash {
+    border-color: #ff4757;
+    box-shadow: 0 0 50px rgba(255, 71, 87, 0.7);
+  }
+  .slash-my {
+    color: #ff4757;
+    font-weight: 900;
+    background: rgba(255, 71, 87, 0.2);
+    border-radius: 6px;
+    padding: 0 4px;
+    margin: 0 2px;
+  }
+  .slash-everyone {
+    color: #00d2d3;
+    font-weight: 900;
+    background: rgba(0, 210, 211, 0.2);
+    border-radius: 6px;
+    padding: 0 4px;
+    margin: 0 2px;
+  }
+
+  .reveal-area {
+    width: 95%;
+    max-width: 1550px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    margin-top: 18px;
+    min-height: 190px;
+  }
+  .answer-panel {
+    font-size: clamp(32px, 3vw, 48px);
+    color: #66fcf1;
+    font-weight: bold;
+    background: #1f2833;
+    padding: 12px 44px;
+    border-radius: 14px;
+    border: 3px solid #45a29e;
+    display: none;
+    animation: popIn 0.2s ease-out;
+  }
+  .comparison-grid {
+    width: 100%;
+    display: none;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+    animation: popIn 0.25s ease-out;
+  }
+  .point-card {
+    padding: 14px 24px;
+    border-radius: 14px;
+    font-weight: bold;
+    text-align: center;
+  }
+  .point-card.everyone {
+    background: linear-gradient(135deg, #102a36, #163d4d);
+    border: 3px solid #00d2d3;
+    box-shadow: 0 0 25px rgba(0, 210, 211, 0.35);
+  }
+  .point-card.mine {
+    background: linear-gradient(135deg, #2b131d, #4a1525);
+    border: 3px solid #ff4757;
+    box-shadow: 0 0 25px rgba(255, 71, 87, 0.45);
+  }
+  .point-label {
+    font-size: 18px;
+    display: block;
+    margin-bottom: 4px;
+  }
+  .point-card.everyone .point-label { color: #48dbfb; }
+  .point-card.mine .point-label { color: #ff9ff3; }
+  .point-quote {
+    font-size: clamp(24px, 2.3vw, 36px);
+    color: #feca57;
+    word-break: break-all;
+  }
+
+  @keyframes popIn {
+    0% { transform: scale(0.94); opacity: 0; }
+    100% { transform: scale(1); opacity: 1; }
+  }
+
+  .judge-overlay {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%) scale(0.5);
+    font-size: 260px;
+    font-weight: 900;
+    pointer-events: none;
+    opacity: 0;
+    z-index: 200;
+    text-shadow: 0 0 40px rgba(0,0,0,0.8);
+  }
+  .judge-overlay.show {
+    animation: judgePop 0.75s ease-out forwards;
+  }
+  .judge-maru { color: #ff4757; }
+  .judge-batsu { color: #1e90ff; }
+  @keyframes judgePop {
+    0% { transform: translate(-50%, -50%) scale(0.4); opacity: 0; }
+    25% { transform: translate(-50%, -50%) scale(1.1); opacity: 1; }
+    75% { transform: translate(-50%, -50%) scale(1.0); opacity: 1; }
+    100% { transform: translate(-50%, -50%) scale(1.15); opacity: 0; }
+  }
+
+  footer {
+    background: #1f2833;
+    padding: 10px 20px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 13px;
+    color: #c5c6c7;
+    flex-shrink: 0;
+  }
+  button {
+    background: #45a29e;
+    color: #0b0c10;
+    border: none;
+    padding: 8px 13px;
+    border-radius: 5px;
+    font-weight: bold;
+    cursor: pointer;
+    margin-left: 4px;
+    font-size: 13px;
+  }
+  button:hover { background: #66fcf1; }
+  button.maru-btn { background: #2ecc71; color: #0b0c10; }
+  button.batsu-btn { background: #3498db; color: #fff; }
+  button.mic-btn { background: #e67e22; color: #fff; }
+  button.mic-btn.active { background: #ff4757; color: #fff; }
+  button.secondary-btn { background: #313244; color: #cdd6f4; border: 1px solid #45a29e; }
+
+  /* 問題管理モーダル */
+  .modal-overlay {
+    position: fixed; inset: 0; background: rgba(11, 12, 16, 0.96);
+    display: flex; flex-direction: column; justify-content: center; align-items: center; z-index: 150;
+    padding: 20px;
+  }
+  .modal-card {
+    background: #1f2833;
+    border: 2px solid #45a29e;
+    border-radius: 14px;
+    padding: 24px;
+    width: 100%;
+    max-width: 820px;
+    max-height: 88vh;
+    overflow-y: auto;
+  }
+  .modal-card h2 { color: #66fcf1; margin-top: 0; }
+  .form-row { margin-bottom: 12px; }
+  .form-row label { display: block; font-size: 13px; color: #c5c6c7; margin-bottom: 4px; font-weight: bold; }
+  .form-row input, .form-row textarea {
+    width: 100%; padding: 9px; border-radius: 6px; border: 1px solid #45a29e;
+    background: #0b0c10; color: #fff; font-size: 15px; box-sizing: border-box;
+  }
+  .char-picker {
+    display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px;
+    background: #0b0c10; padding: 10px; border-radius: 8px;
+  }
+  .pick-char {
+    padding: 5px 8px; background: #1f2833; border: 1px solid #45475a;
+    border-radius: 4px; cursor: pointer; font-size: 16px; font-weight: bold;
+  }
+  .pick-char.selected { background: #ff4757; color: #fff; border-color: #ff6b81; }
+  .q-list { list-style: none; padding: 0; margin-top: 14px; }
+  .q-list li {
+    background: #0b0c10; padding: 10px 14px; border-radius: 6px; margin-bottom: 8px;
+    display: flex; justify-content: space-between; align-items: center; gap: 10px;
+  }
 </style>
 </head>
 <body>
-<div class="container">
-  <h1>🎙️ 早押しクイズ 音声同期エディタ</h1>
 
-  <div class="card">
-    <label>1. 音声ファイルを選択 (MP3 / WAV / OGG)</label>
-    <input type="file" id="audioInput" accept="audio/*">
+<div id="judgeOverlay" class="judge-overlay"></div>
 
-    <label>2. 問題文（一文字ずつ同期されます）</label>
-    <textarea id="questionText" rows="2" placeholder="例：日本で一番高い山は富士山ですが、二番目に高い山は何でしょう？"></textarea>
-
-    <label>3. 答え・解説（出題画面のオペレーター確認用）</label>
-    <input type="text" id="answerText" placeholder="例：北岳">
-
-    <button onclick="initSync()">文字と音声をセットして同期開始</button>
-  </div>
-
-  <div class="card" id="syncArea" style="display:none;">
-    <h3>4. タイミング同期（再生中に Enterキー で次の文字を打刻）</h3>
-    <div class="controls">
-      <button onclick="togglePlay()" id="playBtn">▶ 再生 / 一時停止</button>
-      <button onclick="resetAudio()">⏮ 最初から</button>
-      <button onclick="autoDistribute()">⚡ 均等に仮配置</button>
-      <span id="timeDisplay" style="font-family: monospace; font-size: 16px;">0.00s / 0.00s</span>
+<!-- 問題設定・セットアップ画面 -->
+<div class="modal-overlay" id="setupModal">
+  <div class="modal-card">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+      <h2 style="margin:0;">⚡ 過去の僕に勝てますか？ 問題リスト設定</h2>
+      <div>
+        <button class="secondary-btn" onclick="exportQuestionsJSON()">💾 JSON保存</button>
+        <label style="background:#313244; color:#cdd6f4; border:1px solid #45a29e; padding:8px 12px; border-radius:5px; font-size:13px; font-weight:bold; cursor:pointer; margin-left:4px;">
+          📂 JSON読込
+          <input type="file" accept=".json" onchange="importQuestionsJSON(event)" style="display:none;">
+        </label>
+      </div>
     </div>
-    <canvas id="waveformCanvas"></canvas>
-    <p style="font-size: 13px; color: #a6adc8;">※波形クリックでシーク。下の文字マスをクリックすると微調整できます。</p>
-    <div class="char-grid" id="charGrid"></div>
-    <div style="margin-top: 20px;">
-      <button class="success" onclick="saveQuestionToList()">＋ この問題をリストに追加</button>
-    </div>
-  </div>
 
-  <div class="card">
-    <h3>📦 登録済み問題リスト (<span id="qCount">0</span>問)</h3>
-    <ul class="question-list" id="questionList"></ul>
-    <div style="margin-top: 15px;">
-      <button class="success" onclick="exportJSON()">💾 出題用JSONファイルをダウンロード</button>
-      <label style="display:inline-block; margin-left:15px; cursor:pointer; color:#89b4fa;">
-        📂 既存のJSONを読み込んで編集
-        <input type="file" accept=".json" onchange="importJSON(event)" style="display:none;">
-      </label>
+    <div class="form-row">
+      <label>問題文（入力すると下の文字ボタンから「僕の押しポイント」をクリックで選べます）</label>
+      <textarea id="inputQuestion" rows="2" placeholder="例：日本で一番高い山は富士山ですが、二番目に高い山は何でしょう？" oninput="updateCharPicker()"></textarea>
+      <div class="char-picker" id="charPicker"></div>
     </div>
+
+    <div style="display:grid; grid-template-columns: 1fr 180px; gap:12px;">
+      <div class="form-row">
+        <label>正解</label>
+        <input type="text" id="inputAnswer" placeholder="例：北岳">
+      </div>
+      <div class="form-row">
+        <label>僕の押しポイント（文字目）</label>
+        <input type="number" id="inputPushCount" min="1" value="1" oninput="syncPickerFromNumber()">
+      </div>
+    </div>
+
+    <div style="margin-bottom: 16px;">
+      <button onclick="addQuestion()">＋ 問題リストに追加</button>
+      <button class="maru-btn" style="float:right; font-size:15px; padding:10px 22px;" onclick="startStage()">🎤 このリストでステージ開始！</button>
+    </div>
+
+    <hr style="border-color:#313244;">
+    <div style="font-size:14px; font-weight:bold; color:#66fcf1;">登録済みの問題（<span id="modalQCount">0</span>問）</div>
+    <ul class="q-list" id="modalQList"></ul>
   </div>
 </div>
 
+<header>
+  <div class="header-left">
+    <span class="theme-title">過去の僕に勝てますか？</span>
+    <div>
+      <span id="qNumber" style="font-size: 22px; font-weight: bold; color: #66fcf1;">第 1 問</span>
+      <span id="totalQ" style="color: #c5c6c7; margin-left: 6px; font-size: 16px;">/ 0 問</span>
+    </div>
+  </div>
+
+  <div class="header-right">
+    <!-- 表示速度スライダー -->
+    <div class="control-pill" title="1文字が表示されるスピードを調整します">
+      <span>速度:</span>
+      <input type="range" id="speedSlider" min="40" max="250" step="10" value="110" style="width:75px; direction:rtl;" oninput="updateSpeedLabel()">
+      <span id="speedLabel" style="width:42px; text-align:right; color:#66fcf1;">110ms</span>
+    </div>
+
+    <!-- 声での早押し反応＆ノイズキャンセリング調整スライダー -->
+    <div class="control-pill" title="ゲーム音や環境音を除外し、声だけでストップさせる感度調整">
+      <button id="micToggleBtn" class="mic-btn" style="margin:0; padding:4px 8px; font-size:12px;" onclick="toggleVoiceMic()">🎙️ 声反応OFF</button>
+      <span>感度:</span>
+      <input type="range" id="voiceThresholdSlider" min="10" max="95" value="45" style="width:80px;" oninput="updateThresholdUI()">
+      <div class="mic-meter-wrap">
+        <div class="mic-meter-fill" id="micMeterFill"></div>
+        <div class="mic-threshold-line" id="micThresholdLine" style="left:45%;"></div>
+      </div>
+    </div>
+
+    <div id="statusBadge" class="status-badge">待機中（Enterで開始）</div>
+    <button class="secondary-btn" onclick="openSetupModal()">⚙ 問題編集</button>
+  </div>
+</header>
+
+<main>
+  <div class="question-box" id="questionBox"></div>
+  <div class="reveal-area">
+    <div class="answer-panel" id="answerPanel"></div>
+    <div class="comparison-grid" id="comparisonGrid">
+      <div class="point-card everyone">
+        <span class="point-label" id="everyonePointLabel">👥 みんなの押しポイント</span>
+        <span class="point-quote" id="everyonePointQuote"></span>
+      </div>
+      <div class="point-card mine">
+        <span class="point-label" id="myPointLabel">⚡ 過去の僕の押しポイント</span>
+        <span class="point-quote" id="myPointQuote"></span>
+      </div>
+    </div>
+  </div>
+</main>
+
+<footer>
+  <div>
+    <strong>操作:</strong> [Enter] 進行/停止 ｜ [O] 正解＆押しポイント同時発表 ｜ [X] 不正解音 ｜ [R] 全文 ｜ [→] 次へ
+  </div>
+  <div>
+    <button onclick="prevQuestion()">◀ 前へ</button>
+    <button class="maru-btn" onclick="handleJudgeMaru()">⭕ 正解＆押し発表 (O)</button>
+    <button class="batsu-btn" onclick="playBatsu()">❌ 不正解 (X)</button>
+    <button onclick="revealAll()">全文 (R)</button>
+    <button onclick="nextQuestion()">次へ ▶</button>
+  </div>
+</footer>
+
 <script>
-let audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-let audioBuffer = null;
-let audioBase64 = "";
-let audioElement = new Audio();
-let chars = [];
-let timestamps = [];
-let currentTapIndex = 0;
+// サンプル初期問題（ブラウザ保存データがあればそちらを優先）
+const DEFAULT_QUESTIONS = [
+  {
+    text: "日本で一番高い山は富士山ですが、二番目に高い山は何でしょう？",
+    answer: "北岳",
+    pushCharCount: 18
+  }
+];
+
 let questions = [];
-let animId = null;
+let currentIndex = 0;
 
-document.getElementById('audioInput').addEventListener('change', async (e) => {
-  const file = e.target.files[0];
-  if (!file) return;
+// 'IDLE' | 'PLAYING' | 'STOPPED' | 'FINISHED'
+let state = 'IDLE';
+let revealedCount = 0;
+let everyonePushCount = null; // 今回みんながストップした文字数
+let isResultRevealed = false;
+let textTimer = null;
 
-  // Base64変換（JSON保存用）
-  const reader = new FileReader();
-  reader.onload = () => { audioBase64 = reader.result; };
-  reader.readAsDataURL(file);
+// 効果音（seフォルダにあれば優先使用、なければWeb Audio API合成音）
+const maruSeFile = new Audio('./se/maru.mp3');
+const batsuSeFile = new Audio('./se/batsu.mp3');
+const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
 
-  // 波形描画用デコード
-  const arrayBuffer = await file.arrayBuffer();
-  audioBuffer = await audioCtx.decodeAudioData(arrayBuffer);
-  audioElement.src = URL.createObjectURL(file);
-  drawWaveform();
-});
+// 出力中のゲーム音・効果音レベルを追跡するアナライザー（自分の音をマイクで拾って誤反応するのを防ぐ）
+const gameOutputAnalyser = audioCtx.createAnalyser();
+gameOutputAnalyser.fftSize = 256;
+const gameOutputData = new Uint8Array(gameOutputAnalyser.frequencyBinCount);
+gameOutputAnalyser.connect(audioCtx.destination);
 
-function initSync() {
-  const text = document.getElementById('questionText').value.trim();
-  if (!text || !audioBuffer) {
-    alert("音声ファイルと問題文の両方を入力してください。");
+// 音声出力の現在エネルギー（0〜100）を返す
+function getInternalAudioLevel() {
+  gameOutputAnalyser.getByteFrequencyData(gameOutputData);
+  let sum = 0;
+  for (let i = 0; i < gameOutputData.length; i++) {
+    sum += gameOutputData[i];
+  }
+  return (sum / gameOutputData.length) / 2.55;
+}
+
+// ==========================================
+// 声による早押しストップ（音響キャンセル＆声帯域フィルタ）
+// ==========================================
+let micStream = null;
+let micSource = null;
+let micAnalyser = null;
+let micRafId = null;
+let isMicEnabled = false;
+let ambientNoiseFloor = 8; // 環境音・ゲーム音のベースライン自動学習値
+let voiceHoldFrames = 0;   // 一瞬のノイズ（パチッという音等）を弾くための連続フレームカウント
+
+async function toggleVoiceMic() {
+  const btn = document.getElementById('micToggleBtn');
+  if (isMicEnabled) {
+    isMicEnabled = false;
+    cancelAnimationFrame(micRafId);
+    if (micStream) {
+      micStream.getTracks().forEach(t => t.stop());
+      micStream = null;
+    }
+    btn.textContent = "🎙️ 声反応OFF";
+    btn.classList.remove('active');
+    document.getElementById('micMeterFill').style.width = "0%";
     return;
   }
-  chars = Array.from(text);
-  // 初期値として均等配置
-  const duration = audioBuffer.duration;
-  timestamps = chars.map((_, i) => Number(((duration / chars.length) * i).toFixed(2)));
-  currentTapIndex = 0;
-  document.getElementById('syncArea').style.display = 'block';
-  renderCharGrid();
-  drawWaveform();
-}
 
-function autoDistribute() {
-  if (!audioBuffer || chars.length === 0) return;
-  const duration = audioBuffer.duration;
-  timestamps = chars.map((_, i) => Number(((duration / chars.length) * i).toFixed(2)));
-  renderCharGrid();
-  drawWaveform();
-}
-
-function renderCharGrid() {
-  const grid = document.getElementById('charGrid');
-  grid.innerHTML = '';
-  chars.forEach((c, idx) => {
-    const div = document.createElement('div');
-    div.className = 'char-box' + (idx === currentTapIndex ? ' active' : '');
-    div.innerHTML = `<span class="char">${c}</span><span class="time">${timestamps[idx]}s</span>`;
-    div.onclick = () => {
-      currentTapIndex = idx;
-      const newTime = prompt(`「${c}」の開始時間（秒）を入力:`, timestamps[idx]);
-      if (newTime !== null && !isNaN(parseFloat(newTime))) {
-        timestamps[idx] = Number(parseFloat(newTime).toFixed(2));
+  try {
+    if (audioCtx.state === 'suspended') await audioCtx.resume();
+    // ブラウザ標準のエコーキャンセル・ノイズ抑制を有効化してスピーカー音を強力に除去
+    micStream = await navigator.mediaDevices.getUserMedia({
+      audio: {
+        echoCancellation: true,
+        noiseSuppression: true,
+        autoGainControl: false
       }
-      renderCharGrid();
-      drawWaveform();
-    };
-    grid.appendChild(div);
-  });
+    });
+
+    micSource = audioCtx.createMediaStreamSource(micStream);
+
+    // 人間の声の基本〜フォルマント帯域（300Hz〜3200Hz）のみを通すバンドパスフィルタ
+    const voiceFilter = audioCtx.createBiquadFilter();
+    voiceFilter.type = 'bandpass';
+    voiceFilter.frequency.value = 1100;
+    voiceFilter.Q.value = 0.8;
+
+    micAnalyser = audioCtx.createAnalyser();
+    micAnalyser.fftSize = 512;
+    micAnalyser.smoothingTimeConstant = 0.3;
+
+    micSource.connect(voiceFilter);
+    voiceFilter.connect(micAnalyser);
+
+    isMicEnabled = true;
+    ambientNoiseFloor = 8;
+    btn.textContent = "🎙️ 声反応ON";
+    btn.classList.add('active');
+    monitorVoiceLoop();
+  } catch (err) {
+    alert("マイクの使用が許可されませんでした。ブラウザのマイク設定を確認してください。");
+  }
 }
 
-// 再生中にEnterキーでタイミング打刻
-window.addEventListener('keydown', (e) => {
-  if (document.activeElement.tagName === 'TEXTAREA' || document.activeElement.tagName === 'INPUT') return;
-  if (e.key === 'Enter' && !audioElement.paused) {
-    e.preventDefault();
-    if (currentTapIndex < chars.length) {
-      timestamps[currentTapIndex] = Number(audioElement.currentTime.toFixed(2));
-      currentTapIndex++;
-      renderCharGrid();
-      drawWaveform();
+function monitorVoiceLoop() {
+  if (!isMicEnabled || !micAnalyser) return;
+
+  const freqData = new Uint8Array(micAnalyser.frequencyBinCount);
+  micAnalyser.getByteFrequencyData(freqData);
+
+  // 声の帯域（約300Hz〜3000Hz）の平均エネルギーを計算
+  const sampleRate = audioCtx.sampleRate;
+  const binHz = (sampleRate / 2) / freqData.length;
+  const lowBin = Math.floor(300 / binHz);
+  const highBin = Math.min(freqData.length - 1, Math.ceil(3000 / binHz));
+
+  let voiceBandSum = 0;
+  let totalSum = 0;
+  for (let i = 0; i < freqData.length; i++) {
+    totalSum += freqData[i];
+    if (i >= lowBin && i <= highBin) {
+      voiceBandSum += freqData[i];
     }
   }
-});
 
-function togglePlay() {
-  if (audioElement.paused) {
-    audioElement.play();
-    updateLoop();
+  const rawVoiceLevel = (voiceBandSum / Math.max(1, highBin - lowBin + 1)) / 2.2;
+  const totalLevel = (totalSum / freqData.length) / 2.2;
+
+  // ゲーム自体が効果音を出している最中は、その出力分を差し引く（ゲーム音誤爆防止）
+  const internalOut = getInternalAudioLevel();
+  const adjustedLevel = Math.max(0, rawVoiceLevel - internalOut * 0.9);
+
+  // 待機中や出題中の定常的な環境音（空調や遠くのBGM波形）をゆっくり追従学習して差し引く
+  if (adjustedLevel < ambientNoiseFloor + 12) {
+    ambientNoiseFloor = ambientNoiseFloor * 0.96 + adjustedLevel * 0.04;
+  }
+
+  // 環境音・ゲーム波形と「違う音（突発的な人の声）」の差分スコア（0〜100）
+  const voiceDelta = Math.max(0, Math.min(100, (adjustedLevel - ambientNoiseFloor) * 1.8));
+
+  // メーター更新
+  const meterFill = document.getElementById('micMeterFill');
+  meterFill.style.width = voiceDelta + "%";
+
+  const threshold = parseInt(document.getElementById('voiceThresholdSlider').value, 10);
+  meterFill.style.background = voiceDelta >= threshold ? "#ff4757" : "#2ecc71";
+
+  // 出題中（PLAYING）のみ、しきい値を超えた声が2フレーム連続したら早押しストップ！
+  if (state === 'PLAYING') {
+    if (voiceDelta >= threshold) {
+      voiceHoldFrames++;
+      if (voiceHoldFrames >= 2) {
+        voiceHoldFrames = 0;
+        triggerStopByAction();
+      }
+    } else {
+      voiceHoldFrames = 0;
+    }
   } else {
-    audioElement.pause();
-    cancelAnimationFrame(animId);
+    voiceHoldFrames = 0;
+  }
+
+  micRafId = requestAnimationFrame(monitorVoiceLoop);
+}
+
+function updateThresholdUI() {
+  const val = document.getElementById('voiceThresholdSlider').value;
+  document.getElementById('micThresholdLine').style.left = val + "%";
+}
+
+// ==========================================
+// 効果音・視覚演出
+// ==========================================
+function showJudgeMark(symbol, className) {
+  const el = document.getElementById('judgeOverlay');
+  el.textContent = symbol;
+  el.className = 'judge-overlay ' + className;
+  void el.offsetWidth;
+  el.classList.add('show');
+}
+
+function playMaruSoundOnly() {
+  showJudgeMark('⭕', 'judge-maru');
+  maruSeFile.currentTime = 0;
+  maruSeFile.play().catch(() => {
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    const now = audioCtx.currentTime;
+    const notes = [
+      { freq: 987.77, start: 0, dur: 0.18 },
+      { freq: 783.99, start: 0.16, dur: 0.55 }
+    ];
+    notes.forEach(n => {
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(n.freq, now + n.start);
+      gain.gain.setValueAtTime(0.35, now + n.start);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + n.start + n.dur);
+      osc.connect(gain);
+      gain.connect(gameOutputAnalyser);
+      osc.start(now + n.start);
+      osc.stop(now + n.start + n.dur);
+    });
+  });
+}
+
+function playBatsu() {
+  showJudgeMark('❌', 'judge-batsu');
+  const box = document.getElementById('questionBox');
+  box.classList.add('wrong-flash');
+  setTimeout(() => box.classList.remove('wrong-flash'), 600);
+
+  batsuSeFile.currentTime = 0;
+  batsuSeFile.play().catch(() => {
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    const now = audioCtx.currentTime;
+    const bursts = [
+      { start: 0, dur: 0.16 },
+      { start: 0.22, dur: 0.45 }
+    ];
+    bursts.forEach(b => {
+      [110, 116.5].forEach(freq => {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(freq, now + b.start);
+        gain.gain.setValueAtTime(0.22, now + b.start);
+        gain.gain.exponentialRampToValueAtTime(0.01, now + b.start + b.dur);
+        osc.connect(gain);
+        gain.connect(gameOutputAnalyser);
+        osc.start(now + b.start);
+        osc.stop(now + b.start + b.dur);
+      });
+    });
+  });
+}
+
+function playBuzzerSound() {
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.type = 'sine';
+  osc.frequency.setValueAtTime(880, audioCtx.currentTime);
+  osc.frequency.setValueAtTime(698.46, audioCtx.currentTime + 0.12);
+  gain.gain.setValueAtTime(0.3, audioCtx.currentTime);
+  gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.45);
+  osc.connect(gain);
+  gain.connect(gameOutputAnalyser);
+  osc.start();
+  osc.stop(audioCtx.currentTime + 0.45);
+}
+
+// ==========================================
+// クイズ進行制御
+// ==========================================
+function getCharIntervalMs() {
+  return parseInt(document.getElementById('speedSlider').value, 10) || 110;
+}
+
+function updateSpeedLabel() {
+  const ms = getCharIntervalMs();
+  document.getElementById('speedLabel').textContent = ms + "ms";
+  if (state === 'PLAYING') {
+    clearInterval(textTimer);
+    startTextTimer();
   }
 }
 
-function resetAudio() {
-  audioElement.pause();
-  audioElement.currentTime = 0;
-  currentTapIndex = 0;
-  renderCharGrid();
-  drawWaveform();
+function loadQuestion(idx) {
+  if (idx < 0 || idx >= questions.length) return;
+  clearInterval(textTimer);
+  currentIndex = idx;
+  revealedCount = 0;
+  everyonePushCount = null;
+  isResultRevealed = false;
+  state = 'IDLE';
+
+  document.getElementById('qNumber').textContent = `第 ${currentIndex + 1} 問`;
+  document.getElementById('totalQ').textContent = `/ ${questions.length} 問`;
+  document.getElementById('questionBox').innerHTML = "";
+  document.getElementById('questionBox').classList.remove('stopped', 'wrong-flash');
+
+  document.getElementById('answerPanel').style.display = 'none';
+  document.getElementById('comparisonGrid').style.display = 'none';
+
+  updateStatus('待機中（Enterで出題開始）', '');
 }
 
-function updateLoop() {
-  drawWaveform();
-  if (!audioElement.paused) {
-    animId = requestAnimationFrame(updateLoop);
+function updateStatus(text, className) {
+  const badge = document.getElementById('statusBadge');
+  badge.textContent = text;
+  badge.className = 'status-badge ' + className;
+}
+
+function escapeHtml(str) {
+  return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+function renderQuestionText() {
+  const q = questions[currentIndex];
+  const chars = Array.from(q.text);
+  const box = document.getElementById('questionBox');
+
+  if (!isResultRevealed) {
+    box.textContent = chars.slice(0, revealedCount).join('');
+    return;
+  }
+
+  // Oを押して答え＆押しポイント同時公開時：問題文の該当箇所に2種類のスラッシュを差し込む
+  const myPos = Math.min(chars.length, Math.max(1, q.pushCharCount || 1));
+  const evPos = everyonePushCount !== null ? Math.min(chars.length, Math.max(1, everyonePushCount)) : null;
+
+  let html = "";
+  for (let i = 0; i < chars.length; i++) {
+    html += escapeHtml(chars[i]);
+    const posAfterChar = i + 1;
+    if (evPos !== null && posAfterChar === evPos && posAfterChar === myPos) {
+      html += `<span class="slash-everyone">／(同着!)</span>`;
+    } else {
+      if (evPos !== null && posAfterChar === evPos) {
+        html += `<span class="slash-everyone">／(みんな)</span>`;
+      }
+      if (posAfterChar === myPos) {
+        html += `<span class="slash-my">／(僕)</span>`;
+      }
+    }
+  }
+  box.innerHTML = html;
+}
+
+function startTextTimer() {
+  const q = questions[currentIndex];
+  const chars = Array.from(q.text);
+  textTimer = setInterval(() => {
+    if (revealedCount < chars.length) {
+      revealedCount++;
+      renderQuestionText();
+    } else {
+      clearInterval(textTimer);
+      state = 'FINISHED';
+      updateStatus('読み上げ終了（Oで正解＆押し発表）', 'finished');
+    }
+  }, getCharIntervalMs());
+}
+
+function triggerStopByAction() {
+  if (state !== 'PLAYING') return;
+  clearInterval(textTimer);
+  state = 'STOPPED';
+  // ストップした瞬間の文字数を「みんなの押しポイント」として記録
+  everyonePushCount = Math.max(1, revealedCount);
+  playBuzzerSound();
+  document.getElementById('questionBox').classList.add('stopped');
+  updateStatus(`ストップ！（${everyonePushCount}文字目）Oで正解 / Enterで再開`, 'stopped');
+}
+
+function handleEnter() {
+  if (state === 'IDLE') {
+    state = 'PLAYING';
+    updateStatus('出題中...', '');
+    startTextTimer();
+  } else if (state === 'PLAYING') {
+    triggerStopByAction();
+  } else if (state === 'STOPPED') {
+    // 誤答後の再開（続きの文字から公開）
+    document.getElementById('questionBox').classList.remove('stopped');
+    state = 'PLAYING';
+    updateStatus('出題中...', '');
+    startTextTimer();
   }
 }
 
-const canvas = document.getElementById('waveformCanvas');
-const ctx = canvas.getContext('2d');
+// Oキー：正解音と同時に「正解」「みんなの押しポイント」「私の押しポイント」を同時表示
+function handleJudgeMaru() {
+  clearInterval(textTimer);
+  const q = questions[currentIndex];
+  const chars = Array.from(q.text);
 
-canvas.addEventListener('click', (e) => {
-  if (!audioBuffer) return;
-  const rect = canvas.getBoundingClientRect();
-  const ratio = (e.clientX - rect.left) / rect.width;
-  audioElement.currentTime = ratio * audioBuffer.duration;
-  drawWaveform();
+  // 未ストップのままOが押された場合は、その時点の文字数をみんなの押しポイントにする
+  if (everyonePushCount === null) {
+    everyonePushCount = Math.max(1, revealedCount);
+  }
+
+  // 全文公開状態にしてからスラッシュ位置を描画
+  revealedCount = chars.length;
+  isResultRevealed = true;
+  state = 'FINISHED';
+  document.getElementById('questionBox').classList.remove('stopped');
+
+  playMaruSoundOnly();
+  renderQuestionText();
+
+  // 正解パネル表示
+  const ansPanel = document.getElementById('answerPanel');
+  ansPanel.textContent = `【正解】 ${q.answer}`;
+  ansPanel.style.display = 'block';
+
+  // みんなの押しポイント＆私の押しポイントを同時表示
+  const myCount = Math.min(chars.length, Math.max(1, q.pushCharCount || 1));
+  const mySnippet = chars.slice(0, myCount).join('');
+
+  const evCount = Math.min(chars.length, Math.max(1, everyonePushCount));
+  const evSnippet = chars.slice(0, evCount).join('');
+
+  document.getElementById('everyonePointLabel').textContent = `👥 みんなの押しポイント（${evCount}文字目）`;
+  document.getElementById('everyonePointQuote').textContent = `「${evSnippet}／」`;
+
+  document.getElementById('myPointLabel').textContent = `⚡ 過去の僕の押しポイント（${myCount}文字目）`;
+  document.getElementById('myPointQuote').textContent = `「${mySnippet}／」`;
+
+  document.getElementById('comparisonGrid').style.display = 'grid';
+  updateStatus('正解発表完了！（→で次の問題）', 'finished');
+}
+
+function revealAll() {
+  clearInterval(textTimer);
+  const q = questions[currentIndex];
+  revealedCount = Array.from(q.text).length;
+  renderQuestionText();
+}
+
+function nextQuestion() {
+  if (currentIndex + 1 < questions.length) loadQuestion(currentIndex + 1);
+}
+
+function prevQuestion() {
+  if (currentIndex - 1 >= 0) loadQuestion(currentIndex - 1);
+}
+
+window.addEventListener('keydown', (e) => {
+  if (document.getElementById('setupModal').style.display !== 'none') return;
+  if (questions.length === 0) return;
+
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    handleEnter();
+  } else if (e.key === 'o' || e.key === 'O') {
+    handleJudgeMaru();
+  } else if (e.key === 'x' || e.key === 'X') {
+    playBatsu();
+  } else if (e.key === 'r' || e.key === 'R') {
+    revealAll();
+  } else if (e.key === 'ArrowRight') {
+    nextQuestion();
+  } else if (e.key === 'ArrowLeft') {
+    prevQuestion();
+  }
 });
 
-function drawWaveform() {
-  if (!audioBuffer) return;
-  canvas.width = canvas.offsetWidth;
-  canvas.height = canvas.offsetHeight;
-  const data = audioBuffer.getChannelData(0);
-  const step = Math.ceil(data.length / canvas.width);
-  const amp = canvas.height / 2;
-
-  ctx.fillStyle = '#11111b';
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-  // 波形
-  ctx.strokeStyle = '#89b4fa';
-  ctx.beginPath();
-  for (let i = 0; i < canvas.width; i++) {
-    let min = 1.0, max = -1.0;
-    for (let j = 0; j < step; j++) {
-      const datum = data[(i * step) + j];
-      if (datum < min) min = datum;
-      if (datum > max) max = datum;
+// ==========================================
+// 問題リスト作成・保存・JSON入出力
+// ==========================================
+function initQuestions() {
+  const saved = localStorage.getItem('kako_boku_quiz_questions');
+  if (saved) {
+    try {
+      questions = JSON.parse(saved);
+    } catch {
+      questions = [...DEFAULT_QUESTIONS];
     }
-    ctx.moveTo(i, (1 + min) * amp);
-    ctx.lineTo(i, (1 + max) * amp);
+  } else {
+    questions = [...DEFAULT_QUESTIONS];
   }
-  ctx.stroke();
-
-  // 文字区切り線
-  timestamps.forEach((t, idx) => {
-    const x = (t / audioBuffer.duration) * canvas.width;
-    ctx.strokeStyle = idx === currentTapIndex ? '#f9e2af' : 'rgba(166, 227, 161, 0.5)';
-    ctx.beginPath();
-    ctx.moveTo(x, 0);
-    ctx.lineTo(x, canvas.height);
-    ctx.stroke();
-  });
-
-  // 再生ヘッド
-  const playX = (audioElement.currentTime / audioBuffer.duration) * canvas.width;
-  ctx.strokeStyle = '#f38ba8';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(playX, 0);
-  ctx.lineTo(playX, canvas.height);
-  ctx.stroke();
-  ctx.lineWidth = 1;
-
-  document.getElementById('timeDisplay').textContent = 
-    `${audioElement.currentTime.toFixed(2)}s / ${audioBuffer.duration.toFixed(2)}s`;
+  renderModalQList();
 }
 
-function saveQuestionToList() {
-  const answer = document.getElementById('answerText').value.trim();
+function saveToLocalStorage() {
+  localStorage.setItem('kako_boku_quiz_questions', JSON.stringify(questions));
+}
+
+function updateCharPicker() {
+  const text = document.getElementById('inputQuestion').value;
+  const picker = document.getElementById('charPicker');
+  const countInput = document.getElementById('inputPushCount');
+  const chars = Array.from(text);
+
+  if (chars.length === 0) {
+    picker.innerHTML = '<span style="color:#7f849c; font-size:12px;">問題文を入力するとここに1文字ずつ並びます</span>';
+    return;
+  }
+
+  countInput.max = chars.length;
+  let selected = parseInt(countInput.value, 10) || 1;
+  if (selected > chars.length) {
+    selected = chars.length;
+    countInput.value = selected;
+  }
+
+  picker.innerHTML = '';
+  chars.forEach((ch, idx) => {
+    const span = document.createElement('span');
+    span.className = 'pick-char' + ((idx + 1) === selected ? ' selected' : '');
+    span.textContent = ch;
+    span.title = `${idx + 1}文字目「${ch}」で押したことにする`;
+    span.onclick = () => {
+      countInput.value = idx + 1;
+      updateCharPicker();
+    };
+    picker.appendChild(span);
+  });
+}
+
+function syncPickerFromNumber() {
+  updateCharPicker();
+}
+
+function addQuestion() {
+  const text = document.getElementById('inputQuestion').value.trim();
+  const answer = document.getElementById('inputAnswer').value.trim();
+  const pushCharCount = parseInt(document.getElementById('inputPushCount').value, 10) || 1;
+
+  if (!text || !answer) {
+    alert("問題文と正解の両方を入力してください。");
+    return;
+  }
+
   questions.push({
-    text: chars.join(''),
-    chars: [...chars],
-    timestamps: [...timestamps],
-    answer: answer,
-    audioBase64: audioBase64
+    text,
+    answer,
+    pushCharCount: Math.min(Array.from(text).length, Math.max(1, pushCharCount))
   });
-  renderQuestionList();
-  alert("問題リストに追加しました！");
+
+  saveToLocalStorage();
+  renderModalQList();
+
+  document.getElementById('inputQuestion').value = "";
+  document.getElementById('inputAnswer').value = "";
+  document.getElementById('inputPushCount').value = 1;
+  updateCharPicker();
 }
 
-function renderQuestionList() {
-  const list = document.getElementById('questionList');
-  document.getElementById('qCount').textContent = questions.length;
+function deleteQuestion(idx) {
+  questions.splice(idx, 1);
+  saveToLocalStorage();
+  renderModalQList();
+}
+
+function renderModalQList() {
+  const list = document.getElementById('modalQList');
+  document.getElementById('modalQCount').textContent = questions.length;
   list.innerHTML = '';
   questions.forEach((q, idx) => {
+    const chars = Array.from(q.text);
+    const cnt = Math.min(chars.length, Math.max(1, q.pushCharCount || 1));
+    const snippet = chars.slice(0, cnt).join('');
     const li = document.createElement('li');
     li.innerHTML = `
-      <span><strong>Q${idx + 1}.</strong> ${q.text} <small style="color:#a6e3a1;">(答: ${q.answer})</small></span>
-      <button class="danger" onclick="deleteQuestion(${idx})">削除</button>
+      <div>
+        <strong>Q${idx + 1}.</strong> ${escapeHtml(q.text)} <span style="color:#66fcf1;">(答: ${escapeHtml(q.answer)})</span><br>
+        <small style="color:#ff9ff3;">⚡ 僕の押しポイント: 「${escapeHtml(snippet)}／」 (${cnt}文字目)</small>
+      </div>
+      <button style="background:#ff4757; color:#fff;" onclick="deleteQuestion(${idx})">削除</button>
     `;
     list.appendChild(li);
   });
 }
 
-function deleteQuestion(idx) {
-  questions.splice(idx, 1);
-  renderQuestionList();
+function openSetupModal() {
+  clearInterval(textTimer);
+  renderModalQList();
+  updateCharPicker();
+  document.getElementById('setupModal').style.display = 'flex';
 }
 
-function exportJSON() {
-  if (questions.length === 0) return alert("問題が1問も登録されていません。");
-  const blob = new Blob([JSON.stringify(questions)], { type: "application/json" });
+function startStage() {
+  if (questions.length === 0) {
+    alert("最低1問は登録してください。");
+    return;
+  }
+  document.getElementById('setupModal').style.display = 'none';
+  loadQuestion(0);
+}
+
+function exportQuestionsJSON() {
+  const blob = new Blob([JSON.stringify(questions, null, 2)], { type: "application/json" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = "quiz_stage_data.json";
+  a.download = "quiz_questions.json";
   a.click();
 }
 
-function importJSON(e) {
+function importQuestionsJSON(e) {
   const file = e.target.files[0];
   if (!file) return;
   const reader = new FileReader();
   reader.onload = () => {
-    questions = JSON.parse(reader.result);
-    renderQuestionList();
+    try {
+      const parsed = JSON.parse(reader.result);
+      if (Array.isArray(parsed)) {
+        questions = parsed;
+        saveToLocalStorage();
+        renderModalQList();
+      }
+    } catch {
+      alert("JSONファイルの形式が正しくありません。");
+    }
   };
   reader.readAsText(file);
 }
+
+// 初期化
+initQuestions();
+updateCharPicker();
 </script>
 </body>
 </html>
