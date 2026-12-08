@@ -351,6 +351,10 @@ let everyonePushCount = null;
 let isResultRevealed = false;
 let textTimer = null;
 
+// 問題音声再生用Audioオブジェクト
+const questionAudio = new Audio();
+let hasQuestionAudio = false;
+
 const maruSeFile = new Audio('./se/maru.mp3');
 const batsuSeFile = new Audio('./se/batsu.mp3');
 const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
@@ -359,6 +363,19 @@ const gameOutputAnalyser = audioCtx.createAnalyser();
 gameOutputAnalyser.fftSize = 256;
 const gameOutputData = new Uint8Array(gameOutputAnalyser.frequencyBinCount);
 gameOutputAnalyser.connect(audioCtx.destination);
+
+// 問題音声もアナライザー経由で出力し、スピーカーからの問題音声で声マイクが誤爆しないようにする
+let questionAudioSourceConnected = false;
+function connectQuestionAudioToAnalyser() {
+  if (questionAudioSourceConnected) return;
+  try {
+    const src = audioCtx.createMediaElementSource(questionAudio);
+    src.connect(gameOutputAnalyser);
+    questionAudioSourceConnected = true;
+  } catch (e) {
+    // すでに接続済みなどの場合は無視
+  }
+}
 
 function getInternalAudioLevel() {
   gameOutputAnalyser.getByteFrequencyData(gameOutputData);
@@ -464,7 +481,7 @@ function monitorVoiceLoop() {
 
   const rawVoiceLevel = (voiceBandSum / Math.max(1, highBin - lowBin + 1)) / 2.2;
   const internalOut = getInternalAudioLevel();
-  const adjustedLevel = Math.max(0, rawVoiceLevel - internalOut * 0.9);
+  const adjustedLevel = Math.max(0, rawVoiceLevel - internalOut * 0.95);
 
   if (adjustedLevel < ambientNoiseFloor + 12) {
     ambientNoiseFloor = ambientNoiseFloor * 0.96 + adjustedLevel * 0.04;
@@ -594,11 +611,24 @@ function updateSpeedLabel() {
 function loadQuestion(idx) {
   if (idx < 0 || idx >= questions.length) return;
   clearInterval(textTimer);
+  questionAudio.pause();
+  questionAudio.currentTime = 0;
+
   currentIndex = idx;
   revealedCount = 0;
   everyonePushCount = null;
   isResultRevealed = false;
   state = 'IDLE';
+
+  const q = questions[currentIndex];
+  if (q.audioBase64) {
+    questionAudio.src = q.audioBase64;
+    hasQuestionAudio = true;
+    connectQuestionAudioToAnalyser();
+  } else {
+    questionAudio.removeAttribute('src');
+    hasQuestionAudio = false;
+  }
 
   document.getElementById('qNumber').textContent = `第 ${currentIndex + 1} 問`;
   document.getElementById('totalQ').textContent = `/ ${questions.length} 問`;
@@ -670,6 +700,7 @@ function startTextTimer() {
 function triggerStopByAction() {
   if (state !== 'PLAYING') return;
   clearInterval(textTimer);
+  if (hasQuestionAudio) questionAudio.pause();
   state = 'STOPPED';
   everyonePushCount = Math.max(1, revealedCount);
   playBuzzerSound();
@@ -677,10 +708,15 @@ function triggerStopByAction() {
   updateStatus(`ストップ！（${everyonePushCount}文字目）Oで正解 / Enterで再開`, 'stopped');
 }
 
-function handleEnter() {
+async function handleEnter() {
+  if (audioCtx.state === 'suspended') await audioCtx.resume();
+
   if (state === 'IDLE') {
     state = 'PLAYING';
     updateStatus('出題中...', '');
+    if (hasQuestionAudio) {
+      questionAudio.play().catch(err => console.warn("音声再生エラー:", err));
+    }
     startTextTimer();
   } else if (state === 'PLAYING') {
     triggerStopByAction();
@@ -688,12 +724,17 @@ function handleEnter() {
     document.getElementById('questionBox').classList.remove('stopped');
     state = 'PLAYING';
     updateStatus('出題中...', '');
+    if (hasQuestionAudio && !questionAudio.ended) {
+      questionAudio.play().catch(err => console.warn("音声再生エラー:", err));
+    }
     startTextTimer();
   }
 }
 
 function handleJudgeMaru() {
   clearInterval(textTimer);
+  if (hasQuestionAudio) questionAudio.pause();
+
   const q = questions[currentIndex];
   const chars = q.chars || Array.from(q.text);
 
