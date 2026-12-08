@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>過去の僕に勝てますか？ - 単体版（音声同期なし・JSON読込）</title>
+<title>過去の僕に勝てますか？ - 早押しクイズ（単体版）</title>
 <style>
   body {
     font-family: 'Hiragino Kaku Gothic ProN', 'Meiryo', sans-serif;
@@ -239,7 +239,7 @@
     color: #c5c6c7;
     flex-shrink: 0;
   }
-  button, .nav-link {
+  button {
     background: #45a29e;
     color: #0b0c10;
     border: none;
@@ -249,20 +249,18 @@
     cursor: pointer;
     margin-left: 4px;
     font-size: 13px;
-    text-decoration: none;
-    display: inline-block;
   }
-  button:hover, .nav-link:hover { background: #66fcf1; }
+  button:hover { background: #66fcf1; }
   button.maru-btn { background: #2ecc71; color: #0b0c10; }
   button.batsu-btn { background: #3498db; color: #fff; }
   button.mic-btn { background: #e67e22; color: #fff; }
   button.mic-btn.active { background: #ff4757; color: #fff; }
-  .nav-link.secondary {
+  button.secondary-btn {
     background: #313244;
     color: #cdd6f4;
     border: 1px solid #45a29e;
   }
-  .nav-link.secondary:hover { background: #45475a; }
+  button.secondary-btn:hover { background: #45475a; }
 
   .setup-overlay {
     position: fixed; inset: 0; background: rgba(11, 12, 16, 0.96);
@@ -275,16 +273,11 @@
 
 <div id="judgeOverlay" class="judge-overlay"></div>
 
-<!-- エディタで作ったJSONを読み込むだけのシンプル起動画面 -->
 <div class="setup-overlay" id="setupOverlay">
-  <div class="theme-title" style="font-size: 20px; padding: 6px 20px;">STAGE QUIZ CHALLENGE（単体版・音声同期なし）</div>
+  <div class="theme-title" style="font-size: 20px; padding: 6px 20px;">STAGE QUIZ CHALLENGE（単体版）</div>
   <h1 style="color:#66fcf1; font-size: 40px; margin: 0;">⚡ 過去の僕に勝てますか？</h1>
-  <p style="color:#c5c6c7; font-size: 17px;">同期エディタで作成した <code>quiz_stage_data.json</code> を読み込んでください（音声なしで自動文字送りします）。</p>
+  <p style="color:#c5c6c7; font-size: 17px;">エディタで作成した <code>quiz_stage_data.json</code> を読み込んでください。</p>
   <input type="file" id="jsonInput" accept=".json" style="font-size: 18px; padding: 12px; background: #1f2833; border-radius: 8px; border: 1px solid #45a29e;">
-  <div style="margin-top: 12px; display: flex; gap: 10px;">
-    <a href="./editor.html" class="nav-link secondary">🎙️ 同期エディタを開く</a>
-    <a href="./" class="nav-link secondary">🔊 音声同期あり版（index）へ</a>
-  </div>
 </div>
 
 <header>
@@ -297,14 +290,12 @@
   </div>
 
   <div class="header-right">
-    <!-- 表示速度スライダー -->
     <div class="control-pill" title="1文字が表示されるスピードを調整します">
       <span>速度:</span>
       <input type="range" id="speedSlider" min="40" max="250" step="10" value="110" style="width:75px; direction:rtl;" oninput="updateSpeedLabel()">
       <span id="speedLabel" style="width:42px; text-align:right; color:#66fcf1;">110ms</span>
     </div>
 
-    <!-- 声での早押し反応＆ノイズキャンセリング調整スライダー -->
     <div class="control-pill" title="ゲーム音や環境音を除外し、声だけでストップさせる感度調整">
       <button id="micToggleBtn" class="mic-btn" style="margin:0; padding:4px 8px; font-size:12px;" onclick="toggleVoiceMic()">🎙️ 声反応OFF</button>
       <span>感度:</span>
@@ -316,7 +307,7 @@
     </div>
 
     <div id="statusBadge" class="status-badge">待機中（Enterで開始）</div>
-    <button class="nav-link secondary" style="margin:0;" onclick="document.getElementById('setupOverlay').style.display='flex'">📂 JSON変更</button>
+    <button class="secondary-btn" style="margin:0;" onclick="document.getElementById('setupOverlay').style.display='flex'">📂 JSON変更</button>
   </div>
 </header>
 
@@ -354,7 +345,6 @@
 let questions = [];
 let currentIndex = 0;
 
-// 'IDLE' | 'PLAYING' | 'STOPPED' | 'FINISHED'
 let state = 'IDLE';
 let revealedCount = 0;
 let everyonePushCount = null;
@@ -379,9 +369,6 @@ function getInternalAudioLevel() {
   return (sum / gameOutputData.length) / 2.55;
 }
 
-// ==========================================
-// エディタのJSON読込（audioBase64等は無視して問題文・答え・押しポイントのみ利用）
-// ==========================================
 document.getElementById('jsonInput').addEventListener('change', (e) => {
   const file = e.target.files[0];
   if (!file) return;
@@ -403,9 +390,6 @@ document.getElementById('jsonInput').addEventListener('change', (e) => {
   reader.readAsText(file);
 });
 
-// ==========================================
-// 声による早押しストップ（ゲーム音・環境音キャンセリング）
-// ==========================================
 let micStream = null;
 let micSource = null;
 let micAnalyser = null;
@@ -515,9 +499,6 @@ function updateThresholdUI() {
   document.getElementById('micThresholdLine').style.left = val + "%";
 }
 
-// ==========================================
-// 効果音・演出
-// ==========================================
 function showJudgeMark(symbol, className) {
   const el = document.getElementById('judgeOverlay');
   el.textContent = symbol;
@@ -597,9 +578,6 @@ function playBuzzerSound() {
   osc.stop(audioCtx.currentTime + 0.45);
 }
 
-// ==========================================
-// クイズ進行制御
-// ==========================================
 function getCharIntervalMs() {
   return parseInt(document.getElementById('speedSlider').value, 10) || 110;
 }
