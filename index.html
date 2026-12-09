@@ -146,7 +146,6 @@
     margin: 0 1px;
   }
 
-  /* 7秒シンキングタイム用・数字を使わない視覚ゲージ */
   .thinking-gauge-container {
     width: 95%;
     max-width: 1550px;
@@ -338,7 +337,6 @@
 <main>
   <div class="question-box" id="questionBox"></div>
 
-  <!-- 7秒シンキングタイム用ゲージ（数字を使わない視覚タイマー） -->
   <div class="thinking-gauge-container" id="thinkingGaugeContainer">
     <div class="thinking-gauge-bar" id="thinkingGaugeBar"></div>
   </div>
@@ -358,7 +356,7 @@
 
 <footer>
   <div>
-    <strong>操作:</strong> [Enter] 進行/停止 ｜ [O] 正解＆押しポイント同時発表 ｜ [X] 不正解(3秒後音声最初から) ｜ [R] 全文 ｜ [→] 次へ
+    <strong>操作:</strong> [Enter] 進行/停止 ｜ [O] 正解＆押しポイント同時発表 ｜ [X] 不正解 ｜ [R] 全文 ｜ [→] 次へ
   </div>
   <div>
     <button onclick="prevQuestion()">◀ 前へ</button>
@@ -376,15 +374,17 @@ let currentIndex = 0;
 // 'IDLE' | 'PLAYING' | 'THINKING' | 'STOPPED' | 'COUNTDOWN' | 'FINISHED'
 let state = 'IDLE';
 let maxRevealedCount = 0;
+let isReadingCompleted = false; // 最後まで読み上げ・表示が完了したかどうか
 let everyonePushCount = null;
 let isResultRevealed = false;
 
 let syncRafId = null;
 let fallbackTimer = null;
 let batsuCountdownTimer = null;
+let batsuResumeTimeout = null;
 let thinkingRafId = null;
 
-const THINKING_DURATION_MS = 7000; // 全文表示後の自動答え発表までの猶予（7秒）
+const THINKING_DURATION_MS = 7000;
 let thinkingRemainingMs = THINKING_DURATION_MS;
 let thinkingLastTick = 0;
 
@@ -467,20 +467,20 @@ document.getElementById('jsonInput').addEventListener('change', (e) => {
   reader.readAsText(file);
 });
 
-// 音声終了時：全文を表示したうえで「7秒間の解答受付（THINKING）」に移行
 questionAudio.addEventListener('ended', () => {
   cancelAnimationFrame(syncRafId);
   if (state === 'PLAYING' && !isResultRevealed) {
     const q = questions[currentIndex];
     const chars = q.chars || Array.from(q.text);
     maxRevealedCount = chars.length;
+    isReadingCompleted = true;
     renderQuestionText();
     enterThinkingPhase(true);
   }
 });
 
 // ==========================================
-// 声による早押しストップ（全文表示後のTHINKING中も反応！）
+// 声による早押しストップ
 // ==========================================
 let micStream = null;
 let micSource = null;
@@ -572,7 +572,6 @@ function monitorVoiceLoop() {
   meterFill.style.background = voiceDelta >= threshold ? "#ff4757" : "#2ecc71";
 
   const now = performance.now();
-  // PLAYING中だけでなく、最後まで表示されたあとの THINKING 中も声に反応してピンポンを鳴らす
   if ((state === 'PLAYING' || state === 'THINKING') && now >= micIgnoreUntilTime) {
     if (voiceDelta >= threshold) {
       voiceHoldFrames++;
@@ -707,6 +706,7 @@ function enterThinkingPhase(resetFull = true) {
   const container = document.getElementById('thinkingGaugeContainer');
   const bar = document.getElementById('thinkingGaugeBar');
   container.classList.add('active');
+  bar.style.width = ((thinkingRemainingMs / THINKING_DURATION_MS) * 100) + '%';
   thinkingLastTick = performance.now();
 
   const tick = (now) => {
@@ -736,6 +736,7 @@ function stopAllTimers() {
   cancelAnimationFrame(thinkingRafId);
   clearInterval(fallbackTimer);
   clearInterval(batsuCountdownTimer);
+  clearTimeout(batsuResumeTimeout);
 }
 
 function loadQuestion(idx) {
@@ -746,6 +747,7 @@ function loadQuestion(idx) {
 
   currentIndex = idx;
   maxRevealedCount = 0;
+  isReadingCompleted = false;
   everyonePushCount = null;
   isResultRevealed = false;
   state = 'IDLE';
@@ -843,6 +845,7 @@ function startSyncLoop() {
         renderQuestionText();
       } else {
         clearInterval(fallbackTimer);
+        isReadingCompleted = true;
         enterThinkingPhase(true);
       }
     }, 110);
@@ -850,7 +853,6 @@ function startSyncLoop() {
 }
 
 function triggerStopByAction() {
-  // 読み上げ中（PLAYING）でも、全文表示後のシンキング中（THINKING）でもピンポンを鳴らしてストップする
   if (state !== 'PLAYING' && state !== 'THINKING') return;
   stopAllTimers();
   if (hasQuestionAudio) questionAudio.pause();
@@ -858,7 +860,8 @@ function triggerStopByAction() {
   everyonePushCount = Math.max(1, maxRevealedCount);
   playBuzzerSound();
   document.getElementById('questionBox').classList.add('stopped');
-  updateStatus(`ストップ！（${everyonePushCount}文字目）Oで正解 / Xで3秒後再開`, 'stopped');
+  const nextHint = isReadingCompleted ? 'Xで1秒後タイム再開' : 'Xで3秒後音声再開';
+  updateStatus(`ストップ！（${everyonePushCount}文字目）Oで正解 / ${nextHint}`, 'stopped');
 }
 
 async function handleEnter() {
@@ -881,11 +884,7 @@ async function handleEnter() {
     voiceHoldFrames = 0;
 
     document.getElementById('questionBox').classList.remove('stopped');
-    const q = questions[currentIndex];
-    const chars = q.chars || Array.from(q.text);
-
-    // すでに全文表示済み（または音声終了済み）の状態で再開した場合はシンキングタイムの残りを続行
-    if (maxRevealedCount >= chars.length && (!hasQuestionAudio || questionAudio.ended)) {
+    if (isReadingCompleted) {
       enterThinkingPhase(false);
     } else {
       state = 'PLAYING';
@@ -901,16 +900,34 @@ async function handleEnter() {
 async function handleJudgeBatsu() {
   if (audioCtx.state === 'suspended') await audioCtx.resume();
   stopAllTimers();
-  resetThinkingGauge();
-
-  if (hasQuestionAudio) {
-    questionAudio.pause();
-    questionAudio.currentTime = 0;
-  }
 
   playBatsuSoundOnly();
   document.getElementById('questionBox').classList.remove('stopped');
   renderQuestionText();
+
+  // 【分岐1】すでに最後まで読み上げ（表示）が終わっている場合
+  // 問題文の再読み上げは行わず、1秒後にシンキングタイムゲージの続きから続行する
+  if (isReadingCompleted) {
+    state = 'COUNTDOWN';
+    updateStatus('不正解！ 1秒後にタイムの続きから再開...', 'countdown');
+
+    batsuResumeTimeout = setTimeout(() => {
+      if (state === 'COUNTDOWN') {
+        micIgnoreUntilTime = performance.now() + KEY_NOISE_IGNORE_MS;
+        voiceHoldFrames = 0;
+        enterThinkingPhase(false); // 残りゲージ時間の続きから再開
+      }
+    }, 1000);
+    return;
+  }
+
+  // 【分岐2】まだ問題文の読み上げ途中の場合
+  // 公開済み文字はそのまま維持し、3秒後に音声を最初から再生する
+  resetThinkingGauge();
+  if (hasQuestionAudio) {
+    questionAudio.pause();
+    questionAudio.currentTime = 0;
+  }
 
   state = 'COUNTDOWN';
   let remain = 3;
@@ -951,6 +968,7 @@ function handleJudgeMaru() {
   }
 
   maxRevealedCount = chars.length;
+  isReadingCompleted = true;
   isResultRevealed = true;
   state = 'FINISHED';
   document.getElementById('questionBox').classList.remove('stopped');
@@ -977,6 +995,7 @@ function revealAll() {
   const q = questions[currentIndex];
   const chars = q.chars || Array.from(q.text);
   maxRevealedCount = chars.length;
+  isReadingCompleted = true;
   renderQuestionText();
   if (!isResultRevealed) {
     enterThinkingPhase(true);
