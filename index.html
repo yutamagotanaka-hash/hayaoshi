@@ -88,9 +88,9 @@
     color: #0b0c10;
     white-space: nowrap;
   }
-  .status-badge.stopped { background: #f1c40f; color: #000; }
+  .status-badge.stopped { background: #ff4757; color: #fff; }
   .status-badge.countdown { background: #e67e22; color: #fff; }
-  .status-badge.finished { background: #2ecc71; color: #000; }
+  .status-badge.finished { background: #2ecc71; color: #0b0c10; }
 
   main {
     flex: 1;
@@ -102,32 +102,43 @@
     position: relative;
     overflow: hidden;
   }
-  .question-box {
+
+  /* 問題文外枠（7秒カウントダウン赤枠1周アニメーション用ラッパー） */
+  .question-frame {
+    position: relative;
     width: 95%;
     max-width: 1550px;
-    min-height: 340px;
-    max-height: 54vh;
+    border-radius: 24px;
+    padding: 7px;
+    background: #45a29e;
+    box-shadow: 0 0 35px rgba(69, 162, 158, 0.25);
+    transition: box-shadow 0.2s, background 0.15s;
+    box-sizing: border-box;
+  }
+  .question-frame.stopped {
+    box-shadow: 0 0 50px rgba(255, 71, 87, 0.7);
+  }
+  .question-frame.wrong-flash {
+    background: #ff4757 !important;
+    box-shadow: 0 0 55px rgba(255, 71, 87, 0.85);
+  }
+
+  .question-box {
+    width: 100%;
+    min-height: 330px;
+    max-height: 52vh;
     background: #141920;
-    border: 5px solid #45a29e;
-    border-radius: 20px;
-    padding: 36px 44px;
+    border-radius: 18px;
+    padding: 34px 42px;
     font-size: clamp(40px, 4.1vw, 66px);
     font-weight: bold;
     line-height: 1.55;
     letter-spacing: 2px;
-    box-shadow: 0 0 35px rgba(69, 162, 158, 0.25);
-    transition: border-color 0.2s, box-shadow 0.2s;
     word-break: break-all;
     overflow-y: auto;
+    box-sizing: border-box;
   }
-  .question-box.stopped {
-    border-color: #f1c40f;
-    box-shadow: 0 0 50px rgba(241, 196, 15, 0.6);
-  }
-  .question-box.wrong-flash {
-    border-color: #ff4757;
-    box-shadow: 0 0 50px rgba(255, 71, 87, 0.7);
-  }
+
   .slash-my {
     color: #ff4757;
     font-weight: 900;
@@ -309,7 +320,9 @@
 </header>
 
 <main>
-  <div class="question-box" id="questionBox"></div>
+  <div class="question-frame" id="questionFrame">
+    <div class="question-box" id="questionBox"></div>
+  </div>
   <div class="reveal-area">
     <div class="answer-panel" id="answerPanel"></div>
     <div class="comparison-grid" id="comparisonGrid">
@@ -325,7 +338,7 @@
 
 <footer>
   <div>
-    <strong>操作:</strong> [Enter] 進行/停止 ｜ [O] 正解＆押しポイント同時発表 ｜ [X] 不正解(3秒後音声最初から) ｜ [R] 全文 ｜ [→] 次へ
+    <strong>操作:</strong> [Enter] 進行/早押し ｜ [O] 正解＆押し発表(押下7秒後自動) ｜ [X] 不正解(3秒後音声最初から) ｜ [R] 全文 ｜ [→] 次へ
   </div>
   <div>
     <button onclick="prevQuestion()">◀ 前へ</button>
@@ -340,7 +353,7 @@
 let questions = [];
 let currentIndex = 0;
 
-// 'IDLE' | 'PLAYING' | 'STOPPED' | 'COUNTDOWN' | 'FINISHED'
+// 'IDLE' | 'PLAYING' | 'READ_COMPLETE_WAITING' | 'STOPPED' | 'COUNTDOWN' | 'FINISHED'
 let state = 'IDLE';
 let maxRevealedCount = 0;
 let everyonePushCount = null;
@@ -349,9 +362,13 @@ let isResultRevealed = false;
 let syncRafId = null;
 let fallbackTimer = null;
 let batsuCountdownTimer = null;
+let answerTimerRafId = null;
 const SYNC_LEAD_SEC = 0.07;
 
-// Enter打鍵音などの直後の誤反応を防ぐ不感時間（最低0.2秒以上＝250ms確保）
+// 押してから答えが自動で出るまでの秒数（7秒）
+const THINKING_TIME_MS = 7000;
+
+// Enter打鍵音などの直後の誤反応を防ぐ不感時間（250ms）
 const KEY_NOISE_IGNORE_MS = 250;
 let micIgnoreUntilTime = 0;
 
@@ -429,6 +446,7 @@ document.getElementById('jsonInput').addEventListener('change', (e) => {
   reader.readAsText(file);
 });
 
+// 音声が最後まで終わった後も、誰かが「はい！」と言うまで早押し受付を継続する
 questionAudio.addEventListener('ended', () => {
   cancelAnimationFrame(syncRafId);
   if (state === 'PLAYING' && !isResultRevealed) {
@@ -436,13 +454,13 @@ questionAudio.addEventListener('ended', () => {
     const chars = q.chars || Array.from(q.text);
     maxRevealedCount = chars.length;
     renderQuestionText();
-    state = 'FINISHED';
-    updateStatus('読み上げ終了（Oで正解＆押し発表）', 'finished');
+    state = 'READ_COMPLETE_WAITING';
+    updateStatus('読み上げ完了（早押し受付中...）', '');
   }
 });
 
 // ==========================================
-// 声による早押しストップ（打鍵音ガード・高レンジ感度・SP遅延補正）
+// 声による早押しストップ（最後まで読まれた後も有効）
 // ==========================================
 let micStream = null;
 let micSource = null;
@@ -534,8 +552,10 @@ function monitorVoiceLoop() {
   meterFill.style.background = voiceDelta >= threshold ? "#ff4757" : "#2ecc71";
 
   const now = performance.now();
-  // Enter押下直後（KEY_NOISE_IGNORE_MSの間）はキーボードのタイプ音対策で反応しない
-  if (state === 'PLAYING' && now >= micIgnoreUntilTime) {
+  // 出題中（PLAYING）または読み終わり後待機中（READ_COMPLETE_WAITING）であれば声に反応する
+  const canAcceptBuzz = (state === 'PLAYING' || state === 'READ_COMPLETE_WAITING') && !isResultRevealed;
+
+  if (canAcceptBuzz && now >= micIgnoreUntilTime) {
     if (voiceDelta >= threshold) {
       voiceHoldFrames++;
       if (voiceHoldFrames >= 2) {
@@ -601,9 +621,9 @@ function playMaruSoundOnly() {
 
 function playBatsuSoundOnly() {
   showJudgeMark('❌', 'judge-batsu');
-  const box = document.getElementById('questionBox');
-  box.classList.add('wrong-flash');
-  setTimeout(() => box.classList.remove('wrong-flash'), 600);
+  const frame = document.getElementById('questionFrame');
+  frame.classList.add('wrong-flash');
+  setTimeout(() => frame.classList.remove('wrong-flash'), 600);
 
   batsuSeFile.currentTime = 0;
   batsuSeFile.play().catch(() => {
@@ -646,17 +666,58 @@ function playBuzzerSound() {
 }
 
 // ==========================================
+// 7秒カウントダウン＆問題文の赤枠1周アニメーション
+// ==========================================
+function resetFrameBorder() {
+  cancelAnimationFrame(answerTimerRafId);
+  const frame = document.getElementById('questionFrame');
+  frame.classList.remove('stopped', 'wrong-flash');
+  frame.style.background = '#45a29e';
+}
+
+function startSevenSecondAnswerTimer(pushCharIdx) {
+  cancelAnimationFrame(answerTimerRafId);
+  const frame = document.getElementById('questionFrame');
+  frame.classList.add('stopped');
+  const startTime = performance.now();
+
+  const tick = (now) => {
+    if (state !== 'STOPPED' || isResultRevealed) return;
+
+    const elapsed = now - startTime;
+    const progress = Math.min(1, elapsed / THINKING_TIME_MS);
+    const deg = progress * 360;
+    const remainSec = Math.max(0, (THINKING_TIME_MS - elapsed) / 1000);
+
+    // 上辺中央(0deg)から時計回りに赤色が1周するグラデーション
+    frame.style.background = `conic-gradient(from 0deg, #ff4757 0deg ${deg}deg, #2b2d3c ${deg}deg 360deg)`;
+    updateStatus(`回答タイム！残り ${remainSec.toFixed(1)}秒（${pushCharIdx}文字目）`, 'stopped');
+
+    if (progress >= 1) {
+      // 7秒経過したら自動で答え＆押しポイント公開！
+      handleJudgeMaru();
+      return;
+    }
+    answerTimerRafId = requestAnimationFrame(tick);
+  };
+
+  answerTimerRafId = requestAnimationFrame(tick);
+}
+
+// ==========================================
 // クイズ進行＆エディタJSON完全同期エンジン
 // ==========================================
 function stopAllTimers() {
   cancelAnimationFrame(syncRafId);
   clearInterval(fallbackTimer);
   clearInterval(batsuCountdownTimer);
+  cancelAnimationFrame(answerTimerRafId);
 }
 
 function loadQuestion(idx) {
   if (idx < 0 || idx >= questions.length) return;
   stopAllTimers();
+  resetFrameBorder();
   questionAudio.pause();
   questionAudio.currentTime = 0;
 
@@ -679,7 +740,6 @@ function loadQuestion(idx) {
   document.getElementById('qNumber').textContent = `第 ${currentIndex + 1} 問`;
   document.getElementById('totalQ').textContent = `/ ${questions.length} 問`;
   document.getElementById('questionBox').innerHTML = "";
-  document.getElementById('questionBox').classList.remove('stopped', 'wrong-flash');
 
   document.getElementById('answerPanel').style.display = 'none';
   document.getElementById('comparisonGrid').style.display = 'none';
@@ -758,29 +818,27 @@ function startSyncLoop() {
         renderQuestionText();
       } else {
         clearInterval(fallbackTimer);
-        state = 'FINISHED';
-        updateStatus('読み上げ終了（Oで正解＆押し発表）', 'finished');
+        state = 'READ_COMPLETE_WAITING';
+        updateStatus('読み上げ完了（早押し受付中...）', '');
       }
     }, 110);
   }
 }
 
 function triggerStopByAction() {
-  if (state !== 'PLAYING') return;
+  if (state !== 'PLAYING' && state !== 'READ_COMPLETE_WAITING') return;
   stopAllTimers();
   if (hasQuestionAudio) questionAudio.pause();
   state = 'STOPPED';
   everyonePushCount = Math.max(1, maxRevealedCount);
   playBuzzerSound();
-  document.getElementById('questionBox').classList.add('stopped');
-  updateStatus(`ストップ！（${everyonePushCount}文字目）Oで正解 / Xで3秒後再開`, 'stopped');
+  startSevenSecondAnswerTimer(everyonePushCount);
 }
 
 async function handleEnter() {
   if (audioCtx.state === 'suspended') await audioCtx.resume();
 
   if (state === 'IDLE') {
-    // Enterのタイプ音に反応しないよう最低0.25秒間マイク判定をガード
     micIgnoreUntilTime = performance.now() + KEY_NOISE_IGNORE_MS;
     voiceHoldFrames = 0;
 
@@ -790,33 +848,40 @@ async function handleEnter() {
       questionAudio.play().catch(err => console.warn("音声再生エラー:", err));
     }
     startSyncLoop();
-  } else if (state === 'PLAYING') {
+  } else if (state === 'PLAYING' || state === 'READ_COMPLETE_WAITING') {
     triggerStopByAction();
   } else if (state === 'STOPPED') {
-    // 再開時のEnterタイプ音にも反応しないようガード
     micIgnoreUntilTime = performance.now() + KEY_NOISE_IGNORE_MS;
     voiceHoldFrames = 0;
 
-    document.getElementById('questionBox').classList.remove('stopped');
-    state = 'PLAYING';
-    updateStatus('出題中...', '');
-    if (hasQuestionAudio && !questionAudio.ended) {
-      questionAudio.play().catch(err => console.warn("音声再生エラー:", err));
+    resetFrameBorder();
+    const q = questions[currentIndex];
+    const chars = q.chars || Array.from(q.text);
+    if (maxRevealedCount >= chars.length && (!hasQuestionAudio || questionAudio.ended)) {
+      state = 'READ_COMPLETE_WAITING';
+      updateStatus('読み上げ完了（早押し受付中...）', '');
+    } else {
+      state = 'PLAYING';
+      updateStatus('出題中...', '');
+      if (hasQuestionAudio && !questionAudio.ended) {
+        questionAudio.play().catch(err => console.warn("音声再生エラー:", err));
+      }
+      startSyncLoop();
     }
-    startSyncLoop();
   }
 }
 
 async function handleJudgeBatsu() {
   if (audioCtx.state === 'suspended') await audioCtx.resume();
   stopAllTimers();
+  resetFrameBorder();
+
   if (hasQuestionAudio) {
     questionAudio.pause();
     questionAudio.currentTime = 0;
   }
 
   playBatsuSoundOnly();
-  document.getElementById('questionBox').classList.remove('stopped');
   renderQuestionText();
 
   state = 'COUNTDOWN';
@@ -847,6 +912,7 @@ async function handleJudgeBatsu() {
 
 function handleJudgeMaru() {
   stopAllTimers();
+  resetFrameBorder();
   if (hasQuestionAudio) questionAudio.pause();
 
   const q = questions[currentIndex];
@@ -859,7 +925,6 @@ function handleJudgeMaru() {
   maxRevealedCount = chars.length;
   isResultRevealed = true;
   state = 'FINISHED';
-  document.getElementById('questionBox').classList.remove('stopped');
 
   playMaruSoundOnly();
   renderQuestionText();
@@ -880,10 +945,15 @@ function handleJudgeMaru() {
 
 function revealAll() {
   stopAllTimers();
+  resetFrameBorder();
   const q = questions[currentIndex];
   const chars = q.chars || Array.from(q.text);
   maxRevealedCount = chars.length;
   renderQuestionText();
+  if (!isResultRevealed) {
+    state = 'READ_COMPLETE_WAITING';
+    updateStatus('全文表示（早押し受付中...）', '');
+  }
 }
 
 function nextQuestion() {
